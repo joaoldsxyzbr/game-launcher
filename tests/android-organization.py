@@ -1,6 +1,9 @@
 """Exercise the installed APK and capture the real Android UI using only synthetic games."""
 from pathlib import Path
 import re
+import hashlib
+import struct
+import zlib
 import subprocess
 import sys
 import time
@@ -104,9 +107,46 @@ screenshot("Jogoteca-colecao-offline.png")
 tap("Coleção: Offline ▾")
 tap("Toda a biblioteca")
 verify_game("Pixel Dungeons")
+def png_chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+# Synthetic cover for the system document picker, not a UI mockup.
+fixture_name = "Jogoteca-Capa-Teste.png"
+cover_path = out.parent / fixture_name
+width, height = 360, 200
+pixels = b"".join(b"\x00" + bytes(
+    value for x in range(width) for value in (
+        55 + x * 130 // width, 38 + y * 45 // height, 125 + x * 95 // width)
+    ) for y in range(height))
+cover_path.write_bytes(b"\x89PNG\r\n\x1a\n" +
+    png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+    png_chunk(b"IDAT", zlib.compress(pixels)) + png_chunk(b"IEND", b""))
+remote_cover = "/sdcard/Download/" + fixture_name
+adb("push", str(cover_path), remote_cover)
+adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+    "-d", "file://" + remote_cover)
 item_menu("Pixel Dungeons")
-find("Escolher capa")
-tap("Cancelar")
+tap("Escolher capa")
+try:
+    tap(fixture_name)
+except AssertionError:
+    try:
+        tap("Show roots", "content-desc")
+    except AssertionError:
+        tap("Open navigation drawer", "content-desc")
+    tap("Downloads")
+    tap(fixture_name)
+find("Jogoteca")
+cover_file = "files/covers/" + hashlib.sha256(b"games.fixture.pixel").hexdigest() + ".jpg"
+for _ in range(12):
+    try:
+        assert int(adb("shell", "run-as", APP, "stat", "-c", "%s", cover_file).strip()) > 1000
+        break
+    except (subprocess.CalledProcessError, AssertionError, ValueError):
+        time.sleep(.25)
+else:
+    raise AssertionError("O seletor do Android não importou a capa para os arquivos privados.")
+
 
 view("Modo console")
 adb("shell", "wm", "user-rotation", "lock", "1")
