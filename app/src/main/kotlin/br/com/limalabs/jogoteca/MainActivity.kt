@@ -184,28 +184,50 @@ class MainActivity : Activity() {
     }
 
     private fun build(): View {
+        val verticalTop = if (landscape) 8 else 15
+        val verticalBottom = if (landscape) 6 else 12
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(18), dp(15), dp(18), dp(12))
+            setPadding(dp(18), dp(verticalTop), dp(18), dp(verticalBottom))
             isFocusableInTouchMode = true
         }
         root.setOnApplyWindowInsetsListener { v, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or
                     WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                v.setPadding(dp(18) + bars.left, dp(15) + bars.top, dp(18) + bars.right, dp(12) + bars.bottom)
+                v.setPadding(dp(18) + bars.left, dp(verticalTop) + bars.top, dp(18) + bars.right, dp(verticalBottom) + bars.bottom)
             }
             insets
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val brand = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_jogoteca)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo da Jogoteca"
+        }
+        val brandSize = if (landscape) 44 else 47
+        header.addView(brand, LinearLayout.LayoutParams(dp(brandSize), dp(brandSize)).apply { marginEnd = dp(8) })
         val title = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        title.addView(label("Jogoteca", 31, text, true).apply { isAccessibilityHeading = true })
-        subtitle = label("Sua biblioteca local", 13, muted)
-        title.addView(subtitle)
+        title.addView(label("Jogoteca", if (landscape) 24 else 26, text, true).apply {
+            isAccessibilityHeading = true
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        subtitle = label("Sua biblioteca local", if (landscape) 12 else 13, muted).apply {
+            maxLines = if (landscape) 1 else 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        search = searchField("Buscar na biblioteca")
+        if (landscape) {
+            header.addView(search, LinearLayout.LayoutParams(0, dp(48), 1.8f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(9)
+            })
+        }
         val add = label("+", 25, accent).apply {
             gravity = Gravity.CENTER
             contentDescription = "Adicionar jogo"
@@ -267,8 +289,9 @@ class MainActivity : Activity() {
         featured.addView(featuredIcon, LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginStart = dp(8) })
         root.addView(featured, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        search = searchField("Buscar na biblioteca")
-        root.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(14), 0, dp(8)) })
+        if (!landscape) root.addView(search, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(0, dp(14), 0, dp(8))
+        })
         watch(search, ::refresh)
         val filters = LinearLayout(this)
         listOf("Todos", "Favoritos", "Recentes").forEachIndexed { i, name ->
@@ -276,13 +299,20 @@ class MainActivity : Activity() {
             tabs.add(chip)
             filters.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i != 0) marginStart = dp(7) })
         }
-        root.addView(filters)
         shelfButton = label("Coleções ▾", 13, muted, true).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(10), 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        button(shelfButton, bg, 10, run = ::openCollections)
-        root.addView(shelfButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(3) })
+        button(shelfButton, if (landscape) surface else bg, 10, if (landscape) border else null, ::openCollections)
+        if (landscape) {
+            filters.addView(shelfButton, LinearLayout.LayoutParams(0, dp(44), 1.35f).apply { marginStart = dp(10) })
+            root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        } else {
+            root.addView(filters)
+            root.addView(shelfButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(3) })
+        }
 
         val content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })

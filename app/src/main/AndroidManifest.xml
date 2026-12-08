@@ -6,7 +6,7 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:label="@string/app_name" android:icon="@drawable/ic_jogoteca"
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_jogoteca" android:roundIcon="@mipmap/ic_jogoteca"
         android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
