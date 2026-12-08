@@ -1,6 +1,6 @@
 # Jogoteca
 
-Launcher de jogos para Android, sem substituir a tela inicial. Protótipo 0.1.0, licenciado sob MIT.
+Launcher de jogos para Android, sem substituir a tela inicial. Protótipo 0.2.0 em Kotlin com Views nativas do Android, licenciado sob MIT. Sem Compose ou bibliotecas extras no APK além da biblioteca padrão do Kotlin.
 
 - Mostra jogos instalados que o Android identifica como jogos.
 - Inclui manualmente apps que não vieram marcados como jogos, inclusive emuladores.
@@ -17,7 +17,7 @@ bash tests/run.sh
 gradle :app:assembleDebug :app:lintDebug
 ```
 
-O APK de teste sai em `app/build/outputs/apk/debug/app-debug.apk`. A versão mínima do projeto é Android 10 (API 29). Há workflow de build para uso quando o projeto estiver em um repositório GitHub.
+O APK de teste sai em `app/build/outputs/apk/debug/app-debug.apk`. A prévia usa o pacote `br.com.limalabs.jogoteca.preview` para instalar lado a lado com a anterior, sem apagar seus dados. A versão mínima do projeto é Android 10 (API 29). Há workflow de build para uso quando o projeto estiver em um repositório GitHub.
 
 ## Privacidade e limites
 

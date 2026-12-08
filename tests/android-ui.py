@@ -9,7 +9,8 @@ import xml.etree.ElementTree as ET
 serial, output = sys.argv[1:]
 out = Path(output)
 out.mkdir(parents=True, exist_ok=True)
-APP = "br.com.limalabs.jogoteca"
+APP = "br.com.limalabs.jogoteca.preview"
+ACTIVITY = "br.com.limalabs.jogoteca.MainActivity"
 LABELS = ("Neon Circuit", "Orbital Drift", "Pixel Dungeons")
 
 
@@ -56,7 +57,7 @@ def screenshot(name):
     (out / name).write_bytes(data)
 
 
-adb("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
+adb("shell", "am", "start", "-W", "-n", APP + "/" + ACTIVITY)
 find("Jogoteca")
 find("EM DESTAQUE")
 for label in LABELS:
