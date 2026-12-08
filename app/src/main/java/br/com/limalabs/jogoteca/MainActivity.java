@@ -26,6 +26,7 @@ import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -36,16 +37,20 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int BG = 0xff111512, SURFACE = 0xff1b211c, BORDER = 0xff333d34,
-            TEXT = 0xfff1f5ee, MUTED = 0xffb2c0b1, LIME = 0xffd3ff86, INK = 0xff152017;
+    private static final int BG = 0xff0d0d16, SURFACE = 0xff191827, BORDER = 0xff38314f,
+            TEXT = 0xfff6f3ff, MUTED = 0xffb8b1cd, ACCENT = 0xffd1baff, INK = 0xff1d1032;
+    private static final int[] COVER_A = {0xff35316b, 0xff342354, 0xff19465c, 0xff442842};
+    private static final int[] COVER_B = {0xff211d39, 0xff21172e, 0xff152437, 0xff26182b};
     private static final int ALL = 0, FAVORITES = 1, RECENT = 2;
     private final ExecutorService scanner = Executors.newSingleThreadExecutor();
     private final ArrayList<LibraryModel.Entry> catalog = new ArrayList<>();
     private final HashMap<String, ResolveInfo> components = new HashMap<>();
     private SharedPreferences preferences;
     private final TextView[] tabs = new TextView[3];
-    private TextView subtitle, empty;
-    private ListView list;
+    private TextView subtitle, empty, featuredTag, featuredTitle, featuredPlay;
+    private LinearLayout featured;
+    private ImageView featuredIcon;
+    private GridView list;
     private EditText search;
     private final ArrayList<LibraryModel.Entry> visible = new ArrayList<>();
     private GameAdapter adapter;
@@ -91,11 +96,18 @@ public final class MainActivity extends Activity {
     }
 
     private void action(View view, int fill, int radius, boolean outlined, Runnable onClick) {
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44738775),
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44b68cff),
                 shape(fill, radius, outlined), shape(Color.WHITE, radius, false)));
         view.setFocusable(true);
         view.setClickable(true);
         view.setOnClickListener(v -> onClick.run());
+    }
+
+    private GradientDrawable cover(int start, int end, int radius) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{start, end});
+        g.setCornerRadius(dp(radius));
+        g.setStroke(dp(1), BORDER);
+        return g;
     }
 
     private EditText searchField(String hint) {
@@ -130,7 +142,10 @@ public final class MainActivity extends Activity {
         heading.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.VERTICAL);
-        TextView name = label("Jogoteca", 32, TEXT, true);
+        TextView eyebrow = label("GAME LIBRARY", 10, ACCENT, true);
+        eyebrow.setLetterSpacing(.17f);
+        title.addView(eyebrow);
+        TextView name = label("Jogoteca", 31, TEXT, true);
         name.setAccessibilityHeading(true);
         title.addView(name);
         subtitle = label("Sua biblioteca local", 14, MUTED, false);
@@ -139,13 +154,45 @@ public final class MainActivity extends Activity {
         TextView add = label("+", 25, INK, true);
         add.setGravity(Gravity.CENTER);
         add.setContentDescription("Adicionar jogo");
-        action(add, LIME, 15, false, this::openPicker);
+        action(add, ACCENT, 15, false, this::openPicker);
         heading.addView(add, new LinearLayout.LayoutParams(dp(50), dp(50)));
         root.addView(heading);
 
+        featured = new LinearLayout(this);
+        featured.setGravity(Gravity.CENTER_VERTICAL);
+        featured.setPadding(dp(16), dp(12), dp(14), dp(12));
+        featured.setBackground(cover(0xff43327b, 0xff201736, 22));
+        LinearLayout featureText = new LinearLayout(this);
+        featureText.setOrientation(LinearLayout.VERTICAL);
+        featuredTag = label("EM DESTAQUE", 10, ACCENT, true);
+        featuredTag.setLetterSpacing(.12f);
+        featureText.addView(featuredTag);
+        featuredTitle = label("", 23, TEXT, true);
+        featuredTitle.setMaxLines(2);
+        featuredTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        featureText.addView(featuredTitle);
+        featuredPlay = label("▶  Jogar", 14, INK, true);
+        featuredPlay.setGravity(Gravity.CENTER);
+        featuredPlay.setMinHeight(dp(44));
+        featuredPlay.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(-2, -2);
+        playParams.topMargin = dp(7);
+        featureText.addView(featuredPlay, playParams);
+        featured.addView(featureText, new LinearLayout.LayoutParams(0, -2, 1));
+        featuredIcon = new ImageView(this);
+        featuredIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        featuredIcon.setPadding(dp(10), dp(10), dp(10), dp(10));
+        featuredIcon.setBackground(cover(0xff594894, 0xff2c214e, 20));
+        featuredIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        featured.addView(featuredIcon, new LinearLayout.LayoutParams(dp(100), dp(100)));
+        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, -2);
+        heroParams.topMargin = dp(18);
+        root.addView(featured, heroParams);
+        featured.setVisibility(View.GONE);
+
         search = searchField("Buscar na biblioteca");
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
-        searchParams.setMargins(0, dp(22), 0, dp(12));
+        searchParams.setMargins(0, dp(15), 0, dp(10));
         root.addView(search, searchParams);
         watch(search, this::refresh);
 
@@ -167,8 +214,11 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(-1, 0, 1);
         contentParams.topMargin = dp(12);
         root.addView(content, contentParams);
-        list = new ListView(this);
-        list.setDivider(null);
+        list = new GridView(this);
+        list.setNumColumns(2);
+        list.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        list.setHorizontalSpacing(dp(10));
+        list.setVerticalSpacing(dp(10));
         list.setVerticalScrollBarEnabled(false);
         adapter = new GameAdapter();
         list.setAdapter(adapter);
@@ -238,7 +288,9 @@ public final class MainActivity extends Activity {
         LibraryModel.Filter filter = selected == FAVORITES ? LibraryModel.Filter.FAVORITES
                 : selected == RECENT ? LibraryModel.Filter.RECENT : LibraryModel.Filter.ALL;
         LibraryModel model = model();
-        int count = model.list(LibraryModel.Filter.ALL, "").size();
+        List<LibraryModel.Entry> library = model.list(LibraryModel.Filter.ALL, "");
+        int count = library.size();
+        showFeatured(library, model);
         subtitle.setText(scanned ? (count == 1 ? "1 jogo na biblioteca" : count + " jogos na biblioteca") : "Sua biblioteca local");
         visible.clear();
         visible.addAll(model.list(filter, search.getText().toString()));
@@ -247,7 +299,7 @@ public final class MainActivity extends Activity {
             TextView chip = tabs[i];
             chip.setSelected(i == selected);
             chip.setTextColor(i == selected ? INK : TEXT);
-            action(chip, i == selected ? LIME : SURFACE, 14, i != selected, () -> {
+            action(chip, i == selected ? ACCENT : SURFACE, 14, i != selected, () -> {
                 selected = ix;
                 refresh();
             });
@@ -260,6 +312,23 @@ public final class MainActivity extends Activity {
                 ? "Toque na estrela de um jogo para favoritar." : selected == RECENT
                 ? "Os jogos abertos pela Jogoteca aparecem aqui."
                 : "Nenhum jogo encontrado. Toque em + para adicionar um jogo instalado.");
+    }
+
+    private void showFeatured(List<LibraryModel.Entry> library, LibraryModel model) {
+        if (selected != ALL || search.length() > 0 || library.isEmpty()) {
+            featured.setVisibility(View.GONE);
+            return;
+        }
+        List<LibraryModel.Entry> played = model.list(LibraryModel.Filter.RECENT, "");
+        List<LibraryModel.Entry> pinned = model.list(LibraryModel.Filter.FAVORITES, "");
+        LibraryModel.Entry chosen = !played.isEmpty() ? played.get(0) : !pinned.isEmpty() ? pinned.get(0) : library.get(0);
+        featuredTag.setText(played.isEmpty() ? "EM DESTAQUE" : "CONTINUAR JOGANDO");
+        featuredTitle.setText(chosen.label());
+        ResolveInfo target = components.get(chosen.id());
+        featuredIcon.setImageDrawable(target == null ? null : target.loadIcon(getPackageManager()));
+        featuredPlay.setContentDescription("Jogar em destaque: " + chosen.label());
+        action(featuredPlay, ACCENT, 12, false, () -> launch(chosen));
+        featured.setVisibility(View.VISIBLE);
     }
 
     private void openPicker() {
@@ -353,52 +422,55 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private final class GameRow extends LinearLayout {
+    private final class GameRow extends FrameLayout {
         private final LinearLayout open;
-        private final TextView star, title, category;
+        private final TextView star, title;
         private final ImageView icon;
 
         GameRow() {
             super(MainActivity.this);
-            setOrientation(VERTICAL);
-            setPadding(0, 0, 0, dp(8));
-            LinearLayout body = new LinearLayout(MainActivity.this);
-            body.setGravity(Gravity.CENTER_VERTICAL);
-            body.setBackground(shape(SURFACE, 16, true));
-            body.setPadding(dp(5), dp(4), dp(7), dp(4));
-            addView(body, new LayoutParams(-1, -2));
-
             open = new LinearLayout(MainActivity.this);
-            open.setGravity(Gravity.CENTER_VERTICAL);
-            open.setPadding(dp(8), dp(5), dp(8), dp(5));
-            body.addView(open, new LayoutParams(0, -2, 1));
+            open.setOrientation(LinearLayout.VERTICAL);
+            open.setGravity(Gravity.CENTER_HORIZONTAL);
+            open.setPadding(dp(9), dp(13), dp(9), dp(10));
+            open.setMinimumHeight(dp(115));
+            addView(open, new FrameLayout.LayoutParams(-1, -2));
+
             icon = new ImageView(MainActivity.this);
-            open.addView(icon, new LayoutParams(dp(48), dp(48)));
-            LinearLayout text = new LinearLayout(MainActivity.this);
-            text.setOrientation(VERTICAL);
-            text.setPadding(dp(12), 0, 0, 0);
-            open.addView(text, new LayoutParams(0, -2, 1));
-            title = label("", 16, TEXT, true);
-            category = label("", 12, MUTED, false);
-            text.addView(title);
-            text.addView(category);
-            star = label("", 25, LIME, true);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            open.addView(icon, new LinearLayout.LayoutParams(dp(61), dp(61)));
+            title = label("", 13, TEXT, true);
+            title.setGravity(Gravity.CENTER);
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+            titleParams.topMargin = dp(5);
+            open.addView(title, titleParams);
+
+            star = label("", 23, ACCENT, true);
             star.setGravity(Gravity.CENTER);
-            body.addView(star, new LayoutParams(dp(48), dp(48)));
+            FrameLayout.LayoutParams starParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
+            starParams.topMargin = dp(1);
+            starParams.setMarginEnd(dp(1));
+            addView(star, starParams);
         }
 
         void bind(LibraryModel.Entry row) {
             ResolveInfo target = components.get(row.id());
             icon.setImageDrawable(target == null ? null : target.loadIcon(getPackageManager()));
             title.setText(row.label());
-            category.setText(row.game() ? "Jogo instalado" : "Adicionado manualmente");
+            int hue = Math.floorMod(row.id().hashCode(), COVER_A.length);
+            open.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44b68cff),
+                    cover(COVER_A[hue], COVER_B[hue], 18), shape(Color.WHITE, 18, false)));
             open.setContentDescription("Abrir " + row.label() + ". Toque prolongado para remover da biblioteca.");
-            action(open, SURFACE, 12, false, () -> launch(row));
+            open.setFocusable(true);
+            open.setOnClickListener(v -> launch(row));
             open.setOnLongClickListener(view -> { hide(row); return true; });
             boolean isFavorite = set("favorites").contains(row.id());
             star.setText(isFavorite ? "★" : "☆");
             star.setContentDescription((isFavorite ? "Remover dos favoritos: " : "Favoritar: ") + row.label());
-            action(star, SURFACE, 12, false, () -> favorite(row.id()));
+            action(star, Color.TRANSPARENT, 12, false, () -> favorite(row.id()));
         }
     }
 }
