@@ -9,6 +9,8 @@ import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +20,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.util.LruCache
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -32,6 +35,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -47,6 +51,13 @@ class MainActivity : Activity() {
     private val font = Typeface.create("sans-serif", Typeface.NORMAL)
     private val strong = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val scanner = Executors.newSingleThreadExecutor()
+    private val iconLoader = Executors.newSingleThreadExecutor()
+    private data class IconKey(val id: String, val source: String?, val resource: Int)
+    private val iconCache = object : LruCache<IconKey, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: IconKey, value: Bitmap) = value.allocationByteCount
+    }
+    // Accessed only on the UI thread. Recycled tiles are checked before delivery.
+    private val iconRequests = mutableMapOf<IconKey, MutableList<WeakReference<ImageView>>>()
     private var catalog = emptyList<LibraryModel.Entry>()
     private var components = emptyMap<String, ResolveInfo>()
     private var visible = emptyList<LibraryModel.Entry>()
@@ -81,6 +92,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         scanner.shutdownNow()
+        iconLoader.shutdownNow()
+        iconRequests.clear()
+        iconCache.evictAll()
         super.onDestroy()
     }
 
@@ -219,6 +233,53 @@ class MainActivity : Activity() {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    private fun loadGameIcon(id: String, target: ImageView) {
+        val component = components[id]
+        val key = component?.let { IconKey(id, it.activityInfo?.applicationInfo?.sourceDir, it.iconResource) }
+        if (key != target.tag) {
+            target.tag = key
+            target.setImageDrawable(null)
+        }
+        if (key == null || component == null) return
+        iconCache.get(key)?.let {
+            target.setImageBitmap(it)
+            return
+        }
+        val waiters = iconRequests[key]
+        if (waiters != null) {
+            if (waiters.none { it.get() === target }) waiters.add(WeakReference(target))
+            return
+        }
+        iconRequests[key] = mutableListOf(WeakReference(target))
+        val size = dp(76)
+        iconLoader.execute {
+            val bitmap = try {
+                val drawable = component.loadIcon(packageManager).mutate()
+                val w = drawable.intrinsicWidth.coerceAtLeast(1)
+                val h = drawable.intrinsicHeight.coerceAtLeast(1)
+                val scale = size.toFloat() / maxOf(w, h)
+                val width = (w * scale).roundToInt().coerceAtLeast(1)
+                val height = (h * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                    drawable.setBounds(0, 0, width, height)
+                    drawable.draw(Canvas(this))
+                    prepareToDraw()
+                }
+            } catch (_: RuntimeException) {
+                null // An app may disappear while we are loading its resources.
+            }
+            runOnUiThread {
+                val targets = iconRequests.remove(key)
+                if (isDestroyed || bitmap == null) return@runOnUiThread
+                iconCache.put(key, bitmap)
+                targets?.forEach { ref ->
+                    val view = ref.get()
+                    if (view != null && view.tag == key) view.setImageBitmap(bitmap)
+                }
+            }
+        }
+    }
+
     private fun watch(field: EditText, update: () -> Unit) {
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -305,7 +366,7 @@ class MainActivity : Activity() {
         val chosen = recent ?: model.list(LibraryModel.Filter.FAVORITES).firstOrNull() ?: library.first()
         featuredTag.text = if (recent == null) "EM DESTAQUE" else "CONTINUAR JOGANDO"
         featuredTitle.text = chosen.label
-        featuredIcon.setImageDrawable(components[chosen.id]?.loadIcon(packageManager))
+        loadGameIcon(chosen.id, featuredIcon)
         featuredPlay.contentDescription = "Jogar em destaque: ${chosen.label}"
         button(featuredPlay, accent, 12) { launch(chosen) }
         featured.visibility = View.VISIBLE
@@ -402,24 +463,26 @@ class MainActivity : Activity() {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
+        private var entry: LibraryModel.Entry? = null
         private val star = label("", 20, accent, true).apply { gravity = Gravity.CENTER }
         init {
             addView(launchArea, FrameLayout.LayoutParams(-1, -2))
             launchArea.addView(icon, LinearLayout.LayoutParams(dp(53), dp(53)))
             launchArea.addView(title, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
             addView(star, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END))
+            button(launchArea, surface, 16, border) { entry?.let { launch(it) } }
+            launchArea.setOnLongClickListener { entry?.let { hide(it) } != null }
+            button(star, Color.TRANSPARENT, 12) { entry?.let { favorite(it.id) } }
         }
 
         fun bind(row: LibraryModel.Entry) {
-            icon.setImageDrawable(components[row.id]?.loadIcon(packageManager))
+            entry = row
+            loadGameIcon(row.id, icon)
             title.text = row.label
             launchArea.contentDescription = "Abrir ${row.label}. Toque prolongado para remover da biblioteca."
-            button(launchArea, surface, 16, border) { launch(row) }
-            launchArea.setOnLongClickListener { hide(row); true }
             val pinned = row.id in favorites
             star.text = if (pinned) "★" else "☆"
             star.contentDescription = if (pinned) "Remover dos favoritos: ${row.label}" else "Favoritar: ${row.label}"
-            button(star, Color.TRANSPARENT, 12) { favorite(row.id) }
         }
     }
 }

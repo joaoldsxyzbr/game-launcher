@@ -53,6 +53,12 @@ XML
   "$sdk/zipalign" -f 4 "$p/unsigned.apk" "$p/aligned.apk"
   "$sdk/apksigner" sign --ks "$tmp/fixture.p12" --ks-pass pass:temporaryfixture --out "$out/$suffix.apk" "$p/aligned.apk"
 }
+if [[ "${2:-}" == scroll ]]; then
+  for n in $(seq -w 1 24); do
+    build "extra$n" "ZZ Jogo $n" '#C9B5FF' 'M11,30L34,12 29,37 23,29 17,35Z' 'android:appCategory="game"'
+  done
+  exit 0
+fi
 build orbital 'Orbital Drift' '#A8C9FF' 'M11,30L34,12 29,37 23,29 17,35Z' 'android:appCategory="game"'
 build neon 'Neon Circuit' '#DCFD84' 'M26,8L12,27h10l-2,13 16,-21H24Z' 'android:appCategory="game"'
 build pixel 'Pixel Dungeons' '#CFBBFF' 'M12,14h24v20H12zM17,20v8h4v-8zM27,20v8h4v-8z' 'android:appCategory="game"'
