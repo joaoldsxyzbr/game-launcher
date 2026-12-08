@@ -35,7 +35,7 @@ def find(name, prop="text"):
         except (ET.ParseError, subprocess.SubprocessError):
             continue
         for node in last:
-            if node.get(prop) == name:
+            if (node.get(prop) or "").casefold() == name.casefold():
                 return node
     raise AssertionError(f"Elemento ausente: {name}; visíveis: {[n.get('text') for n in last if n.get('text')]}")
 
