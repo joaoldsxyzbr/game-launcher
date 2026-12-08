@@ -132,7 +132,18 @@ time.sleep(0.8)
 nodes = tree()
 if any(n.get("text") == "Download" for n in nodes):
     tap("Download")
-tap(asset_name)
+nodes = tree()
+if any(n.get("text") == asset_name for n in nodes):
+    tap(asset_name)
+elif any(n.get("content-desc") == asset_name for n in nodes):
+    tap(asset_name, "content-desc")
+else:
+    # DocumentsUI's grid hides names for images. The isolated Download
+    # directory contains exactly one file, in the first position.
+    assert any("Images in Download" in (n.get("text") or "") for n in nodes)
+    screenshot_bytes = adb("exec-out", "screencap", "-p", binary=True)
+    sw, sh = struct.unpack(">II", screenshot_bytes[16:24])
+    adb("shell", "input", "tap", str(round(sw * .20)), str(round(sh * .39)))
 find("Jogoteca")
 cover_file = "files/covers/" + hashlib.sha256(b"games.fixture.pixel").hexdigest() + ".jpg"
 for _ in range(12):
