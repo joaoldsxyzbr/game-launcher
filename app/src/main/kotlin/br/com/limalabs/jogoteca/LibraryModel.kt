@@ -34,7 +34,7 @@ internal class LibraryModel(
         }
         val order = when {
             filter == Filter.RECENT || sort == Sort.LAST_PLAYED ->
-                compareByDescending<Entry> { recent[it.id] ?: 0 }.then(alphabetic)
+                compareByDescending<Entry> { recent[it.id] ?: 0L }.then(alphabetic)
             sort == Sort.FAVORITES_FIRST -> compareByDescending<Entry> { it.id in favorites }.then(alphabetic)
             else -> alphabetic
         }
