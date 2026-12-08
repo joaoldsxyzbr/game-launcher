@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${ANDROID_HOME:?}"
+tools="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+image='system-images;android-35;google_apis;x86_64'
+"$tools" --sdk_root="$ANDROID_HOME" --install 'platform-tools' 'emulator' "$image"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export ANDROID_USER_HOME="$RUNNER_TEMP/jogoteca-user/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_SDK_HOME="$RUNNER_TEMP/jogoteca-user"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+printf 'no\n' | "$(dirname "$tools")/avdmanager" create avd --name jogoteca-ci --package "$image" --force
+emulator -list-avds | grep -Fx jogoteca-ci
+emulator -accel-check
+adb start-server
+emulator -avd jogoteca-ci -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
+  -gpu swiftshader_indirect >"$RUNNER_TEMP/jogoteca-emulator.log" 2>&1 &
+pid=$!
+serial=emulator-5554
+trap 'timeout 10 adb -s "$serial" emu kill || kill "$pid" 2>/dev/null || true' EXIT
+deadline=$((SECONDS + 360))
+until [[ "$(timeout 5 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+      timeout 5 adb -s "$serial" shell cmd package path android >/dev/null 2>&1; do
+  if ((SECONDS >= deadline)) || ! kill -0 "$pid" 2>/dev/null; then
+    tail -100 "$RUNNER_TEMP/jogoteca-emulator.log"
+    exit 1
+  fi
+  sleep 2
+done
+adb -s "$serial" shell 'wm dismiss-keyguard; input keyevent 82; wm size 1080x2200; wm density 420; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'
+bash tests/android-fixtures.sh "$RUNNER_TEMP/jogoteca-fixtures"
+for apk in "$RUNNER_TEMP/jogoteca-fixtures/"*.apk; do adb -s "$serial" install "$apk"; done
+adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk
+python3 tests/android-ui.py "$serial" android-smoke || {
+  adb -s "$serial" logcat -b crash -d || true
+  adb -s "$serial" exec-out screencap -p > android-smoke/falha.png || true
+  exit 1
+}

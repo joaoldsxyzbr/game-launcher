@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Jogoteca</string>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#D3FF86</item>
+        <item name="android:windowBackground">#111512</item>
+        <item name="android:statusBarColor">#111512</item>
+        <item name="android:navigationBarColor">#111512</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

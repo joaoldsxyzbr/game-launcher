@@ -1,0 +1,55 @@
+name: Jogoteca Android
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: bash tests/run.sh
+      - name: Instalar o SDK Android 35
+        shell: bash
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Verificar APK e permissões
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='br.com.limalabs.jogoteca'"
+          ! "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "$apk" | grep -E 'QUERY_ALL_PACKAGES|INTERNET|PACKAGE_USAGE_STATS|BIND_ACCESSIBILITY_SERVICE'
+          cp "$apk" Jogoteca-0.1.0-teste.apk
+          sha256sum Jogoteca-0.1.0-teste.apk
+      - name: Rodar o APK no Android 15
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash tests/run-emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Jogoteca-capturas
+          path: android-smoke/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jogoteca-APK-teste
+          path: Jogoteca-0.1.0-teste.apk
+          if-no-files-found: error
+          retention-days: 14

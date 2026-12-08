@@ -1,3 +1,28 @@
 # Jogoteca
 
-Biblioteca de jogos para Android.
+Launcher de jogos para Android, sem substituir a tela inicial. Protótipo 0.1.0, licenciado sob MIT.
+
+- Mostra jogos instalados que o Android identifica como jogos.
+- Inclui manualmente apps que não vieram marcados como jogos, inclusive emuladores.
+- Abre o app original. A aba Recentes conta só jogos abertos pela Jogoteca.
+- Favoritos, ocultos e recentes ficam no aparelho. Sem conta, internet, anúncios, leitura do histórico de outros apps ou serviços de acessibilidade.
+- Remover da biblioteca (toque prolongado no jogo) não desinstala o app.
+
+## Testar e compilar
+
+Pré-requisitos: JDK 17, Gradle 8.11.1 e SDK Android 35. Também é possível abrir a pasta no Android Studio em um ambiente com esses componentes.
+
+```sh
+bash tests/run.sh
+gradle :app:assembleDebug :app:lintDebug
+```
+
+O APK de teste sai em `app/build/outputs/apk/debug/app-debug.apk`. A versão mínima do projeto é Android 10 (API 29). Há workflow de build para uso quando o projeto estiver em um repositório GitHub.
+
+## Privacidade e limites
+
+O manifesto consulta apenas atividades visíveis com `MAIN` + `LAUNCHER`; não pede `QUERY_ALL_PACKAGES` nem `INTERNET`. A detecção automática depende da categoria publicada pelo app e se limita àquilo que o Android torna visível ao perfil atual. Preferências locais `SharedPreferences`; não coletamos tempo de tela e não alteramos configurações de jogos ou desempenho do sistema.
+
+## Validação
+
+Os testes da biblioteca cobrem detecção, inclusão manual, favoritos, recentes, busca sem acentos, itens ocultos e duplicatas. O pipeline também instala o APK de teste em Android 15, exercita os fluxos principais com jogos fictícios e publica capturas reais da interface.
