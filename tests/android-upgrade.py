@@ -43,8 +43,10 @@ def tap(name, prop="text"):
     time.sleep(.25)
 
 
+before_upgrade = True
 def game_action(name):
-    return f"Abrir {name}. Toque prolongado para opções."
+    desc = "remover da biblioteca" if before_upgrade else "opções"
+    return f"Abrir {name}. Toque prolongado para {desc}."
 
 
 def verify_game(name):
@@ -86,6 +88,7 @@ assert bad.returncode != 0 and "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in (bad.stdo
 version(4)
 assert "Success" in adb("install", "-r", after)
 version(5)
+before_upgrade = False
 start_stable()
 verify_game("Retrô de teste")
 tap("Favoritos")

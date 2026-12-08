@@ -23,8 +23,13 @@ sign() {
     --ks-key-alias fixture --out "$out/$3.apk" "$out/aligned.apk"
   "$sdk/apksigner" verify --print-certs "$out/$3.apk"
 }
-sign stable-candidate/Jogoteca-unsigned.apk same 0.2.2
-gradle --no-daemon :app:assembleRelease -PjogotecaFixtureCode=5 -PjogotecaFixtureVersion=0.2.3
-sign "$src" same 0.2.3
-sign "$src" foreign foreign
+curl --fail --location --retry 4 --silent --show-error \
+  https://github.com/joaoldsxyzbr/game-launcher/releases/download/v0.2.2/Jogoteca.apk -o "$out/0.2.2-public.apk"
+printf '%s  %s\n' '2f3e8c64eeb1130547290e32163143e4af61269ec5186f006d5c1306bf9724ce' "$out/0.2.2-public.apk" | sha256sum -c -
+"$sdk/apksigner" verify --print-certs "$out/0.2.2-public.apk" | \
+  grep -F 'Signer #1 certificate SHA-256 digest: e3ad92c7d91d916a3fde081f0929805c3f6a6098d00ac362eb18330525a9d6e3'
+# The released binary is re-signed only for this disposable regression test.
+sign "$out/0.2.2-public.apk" same 0.2.2
+sign stable-candidate/Jogoteca-unsigned.apk same 0.2.3
+sign stable-candidate/Jogoteca-unsigned.apk foreign foreign
 echo "JOGOTECA_STABLE_FIXTURES=$out" >> "$GITHUB_ENV"

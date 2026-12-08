@@ -51,8 +51,8 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='br.com.limalabs.jogoteca.nexttest'"
           ! "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "$apk" | grep -E 'QUERY_ALL_PACKAGES|REQUEST_INSTALL_PACKAGES|INTERNET|PACKAGE_USAGE_STATS|BIND_ACCESSIBILITY_SERVICE'
-          cp "$apk" Jogoteca-0.2.2-teste.apk
-          sha256sum Jogoteca-0.2.2-teste.apk
+          cp "$apk" Jogoteca-0.2.3-teste.apk
+          sha256sum Jogoteca-0.2.3-teste.apk
       - name: Validar o manifesto da edição GitHub
         run: |
           aapt="$ANDROID_HOME/build-tools/35.0.0/aapt2"
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Jogoteca-APK-teste
-          path: Jogoteca-0.2.2-teste.apk
+          path: Jogoteca-0.2.3-teste.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
