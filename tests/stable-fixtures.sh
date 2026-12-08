@@ -23,8 +23,8 @@ sign() {
     --ks-key-alias fixture --out "$out/$3.apk" "$out/aligned.apk"
   "$sdk/apksigner" verify --print-certs "$out/$3.apk"
 }
-sign stable-candidate/Jogoteca-unsigned.apk same 0.2.2
-gradle --no-daemon :app:assembleRelease -PjogotecaFixtureCode=5 -PjogotecaFixtureVersion=0.2.3
-sign "$src" same 0.2.3
+sign stable-candidate/Jogoteca-unsigned.apk same 0.3.0
+gradle --no-daemon :app:assembleRelease -PjogotecaFixtureCode=6 -PjogotecaFixtureVersion=0.3.1
+sign "$src" same 0.3.1
 sign "$src" foreign foreign
 echo "JOGOTECA_STABLE_FIXTURES=$out" >> "$GITHUB_ENV"

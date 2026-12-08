@@ -45,7 +45,7 @@ python3 tests/android-scroll.py "$serial" android-smoke
 
 if [[ -n "${JOGOTECA_STABLE_FIXTURES:-}" ]]; then
   python3 tests/android-upgrade.py "$serial" android-smoke \
-    "$JOGOTECA_STABLE_FIXTURES/0.2.2.apk" "$JOGOTECA_STABLE_FIXTURES/0.2.3.apk" \
+    "$JOGOTECA_STABLE_FIXTURES/0.3.0.apk" "$JOGOTECA_STABLE_FIXTURES/0.3.1.apk" \
     "$JOGOTECA_STABLE_FIXTURES/foreign.apk"
 fi
 

@@ -80,7 +80,7 @@ internal class UpdateController(private val activity: Activity) : AutoCloseable 
             if (release == null) {
                 explain("Nenhuma atualização", "Não há uma versão oficial mais nova no GitHub.")
             } else {
-                AlertDialog.Builder(activity).setTitle("Jogoteca " + release.tag.removePrefix("v"))
+                AlertDialog.Builder(activity).setTitle("Jogoteca " + release.tag.removePrefix(UpdateRules.TAG_PREFIX))
                     .setMessage("Baixar a atualização oficial do GitHub? O Android pede confirmação antes de instalar.")
                     .setNegativeButton("Agora não", null)
                     .setPositiveButton("Baixar") { _, _ -> download(release) }.show()
@@ -185,7 +185,7 @@ internal class UpdateController(private val activity: Activity) : AutoCloseable 
             val signers = current.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
             val otherSigners = candidate.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
             if (candidate.packageName != activity.packageName || candidate.longVersionCode <= current.longVersionCode ||
-                candidate.versionName != release.tag.removePrefix("v") ||
+                candidate.versionName != release.tag.removePrefix(UpdateRules.TAG_PREFIX) ||
                 ((candidate.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE) != 0 ||
                 signers.isEmpty() || signers != otherSigners) {
                 throw UpdateFailure("O APK não é compatível com a versão instalada.")

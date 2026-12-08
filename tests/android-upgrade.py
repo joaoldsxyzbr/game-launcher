@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 serial, output, before, after, foreign = sys.argv[1:]
 out = Path(output)
 out.mkdir(parents=True, exist_ok=True)
-APP = "br.com.limalabs.jogoteca.stable"
+APP = "br.com.limalabs.jogoteca.app"
 ACTIVITY = "br.com.limalabs.jogoteca.MainActivity"
 LABELS = ("Neon Circuit", "Orbital Drift", "Pixel Dungeons")
 
@@ -66,7 +66,7 @@ def version(code):
     assert re.search(r"versionCode=" + str(code) + r"(?:\s|$)", adb("shell", "dumpsys", "package", APP))
 
 assert "Success" in adb("install", before)
-version(4)
+version(5)
 start_stable()
 tap("Favoritar: Orbital Drift", "content-desc")
 tap("Adicionar jogo", "content-desc")
@@ -83,9 +83,9 @@ verify_game("Orbital Drift")
 bad = subprocess.run(["adb", "-s", serial, "install", "-r", foreign], text=True,
                      capture_output=True, timeout=45)
 assert bad.returncode != 0 and "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in (bad.stdout + bad.stderr), bad
-version(4)
-assert "Success" in adb("install", "-r", after)
 version(5)
+assert "Success" in adb("install", "-r", after)
+version(6)
 start_stable()
 verify_game("Retrô de teste")
 tap("Favoritos")
@@ -93,4 +93,4 @@ verify_game("Orbital Drift")
 tap("Recentes")
 verify_game("Orbital Drift")
 screenshot("Jogoteca-favoritos-apos-atualizar.png")
-print("Edição estável: Android recusou assinatura diferente; atualização 0.2.2 -> 0.2.3 manteve favoritos, jogos manuais e recentes.")
+print("Edição estável: Android recusou assinatura diferente; atualização 0.3.0 -> 0.3.1 manteve favoritos, jogos manuais e recentes.")

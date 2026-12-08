@@ -1,0 +1,82 @@
+name: Sign Jogoteca release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      android_ci_run:
+        description: Successful Jogoteca Android workflow run on main for this tag's exact commit
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  sign:
+    if: github.repository == 'joaoldsxyzbr/game-launcher' && github.ref_type == 'tag' && startsWith(github.ref_name, 'app-v')
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    env:
+      CI_RUN: ${{ inputs.android_ci_run }}
+      APP_TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check the approved tag's build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$APP_TAG" =~ ^app-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]
+          [[ "$CI_RUN" =~ ^[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN")"
+          jq -e --arg rev "$GITHUB_SHA" '.head_sha == $rev and .head_branch == "main" and .event == "push" and .path == ".github/workflows/android.yml" and .status == "completed" and .conclusion == "success"' <<<"$run" >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: Jogoteca-candidata-oficial-sem-assinatura
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.android_ci_run }}
+      - name: Verify and sign the new-channel APK
+        shell: bash
+        env:
+          JOGOTECA_KEYSTORE_BASE64: ${{ secrets.JOGOTECA_KEYSTORE_BASE64 }}
+          JOGOTECA_KEYSTORE_PASSWORD: ${{ secrets.JOGOTECA_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.JOGOTECA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$JOGOTECA_KEYSTORE_BASE64" && test -n "$JOGOTECA_KEYSTORE_PASSWORD"
+          mkdir -p "$GITHUB_WORKSPACE/signed"
+          work="$(mktemp -d "$RUNNER_TEMP/jogoteca-sign.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          cd candidate
+          sha256sum -c SHA256SUMS
+          chmod +x aapt2 zipalign
+          version="${APP_TAG#app-v}"
+          ./aapt2 dump badging Jogoteca-unsigned.apk > "$work/unsigned.badging"
+          grep -F "package: name='br.com.limalabs.jogoteca.app'" "$work/unsigned.badging" | grep -F "versionName='$version'"
+          ! grep -F 'application-debuggable' "$work/unsigned.badging"
+          printf '%s' "$JOGOTECA_KEYSTORE_BASE64" | base64 --decode > "$work/release.p12"
+          unset JOGOTECA_KEYSTORE_BASE64
+          ./zipalign -P 16 -f 4 Jogoteca-unsigned.apk "$work/aligned.apk"
+          java -jar apksigner.jar sign --ks "$work/release.p12" --ks-key-alias jogoteca \
+            --ks-pass env:JOGOTECA_KEYSTORE_PASSWORD --out "$GITHUB_WORKSPACE/signed/Jogoteca.apk" "$work/aligned.apk"
+          unset JOGOTECA_KEYSTORE_PASSWORD
+          java -jar apksigner.jar verify --print-certs "$GITHUB_WORKSPACE/signed/Jogoteca.apk" > "$work/cert.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$work/cert.txt")"
+          [[ "$actual" =~ ^[0-9a-f]{64}$ ]]
+          if [[ -n "$EXPECTED_CERT_SHA256" ]]; then
+            test "$actual" = "${EXPECTED_CERT_SHA256,,}"
+          fi
+          printf '%s\n' "$actual" > "$GITHUB_WORKSPACE/signed/Jogoteca-cert.sha256"
+          cd "$GITHUB_WORKSPACE/signed"
+          sha256sum Jogoteca.apk > Jogoteca.apk.sha256
+          ./../candidate/zipalign -c -P 16 4 Jogoteca.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jogoteca-assinada-nao-publicada
+          path: |
+            signed/Jogoteca.apk
+            signed/Jogoteca.apk.sha256
+            signed/Jogoteca-cert.sha256
+          if-no-files-found: error
+          retention-days: 14

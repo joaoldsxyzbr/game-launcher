@@ -1,11 +1,11 @@
 # Jogoteca
 
-Launcher de jogos para Android, sem substituir a tela inicial. Protótipo 0.2.0 em Kotlin com Views nativas do Android, licenciado sob MIT. Sem Compose ou bibliotecas extras no APK além da biblioteca padrão do Kotlin.
+Launcher de jogos para Android, sem substituir a tela inicial. Jogoteca 0.3.0 em Kotlin com Views nativas do Android, licenciado sob MIT. Sem Compose ou bibliotecas extras no APK além da biblioteca padrão do Kotlin.
 
 - Mostra jogos instalados que o Android identifica como jogos.
 - Inclui manualmente apps que não vieram marcados como jogos, inclusive emuladores.
 - Abre o app original. A aba Recentes conta só jogos abertos pela Jogoteca.
-- Favoritos, ocultos e recentes ficam no aparelho. Sem conta, internet, anúncios, leitura do histórico de outros apps ou serviços de acessibilidade.
+- Favoritos, ocultos e recentes ficam no aparelho. Sem conta, anúncios, leitura do histórico de outros apps ou serviços de acessibilidade.
 - Remover da biblioteca (toque prolongado no jogo) não desinstala o app.
 
 ## Testar e compilar
@@ -25,9 +25,11 @@ O manifesto consulta apenas atividades visíveis com `MAIN` + `LAUNCHER`; não p
 
 ## Atualizações da edição GitHub
 
-A edição oficial `br.com.limalabs.jogoteca.stable` consulta o GitHub **somente** pelo botão **Mais opções → Verificar atualização**, sem enviar a biblioteca. Só baixa após confirmação e só oferece ao instalador do Android APK da mesma assinatura, mesmo pacote e com código de versão maior. Não há atualização silenciosa. Prévias não consultam o GitHub nem instalam APKs.
+A edição oficial `br.com.limalabs.jogoteca.app` consulta o GitHub **somente** pelo botão **Mais opções → Verificar atualização**, sem enviar a biblioteca. Só baixa após confirmação e só oferece ao instalador do Android APK da mesma assinatura, mesmo pacote e com código de versão maior. Não há atualização silenciosa. Prévias não consultam o GitHub nem instalam APKs.
 
-O canal oficial requer a primeira release assinada: mantenha a mesma chave protegida fora do código-fonte, o mesmo ID de pacote, `versionCode` crescente e publique uma release estável `vX.Y.Z` com o asset `Jogoteca.apk`. Use um ambiente GitHub protegido ou assinatura offline; nunca coloque chaves ou senhas no repositório. Antes de publicar, confira o APK com `apksigner verify --print-certs`, e faça o teste de atualização com dois APKs de versões consecutivas assinados com a mesma chave. As prévias antigas não são substituídas por esse canal.
+O canal oficial requer a primeira release assinada: mantenha a mesma chave protegida fora do código-fonte, o mesmo ID de pacote, `versionCode` crescente e publique uma release estável `app-vX.Y.Z` com o asset `Jogoteca.apk`. Use um ambiente GitHub protegido ou assinatura offline; nunca coloque chaves ou senhas no repositório. Antes de publicar, confira o APK com `apksigner verify --print-certs`, e faça o teste de atualização com dois APKs de versões consecutivas assinados com a mesma chave. As prévias antigas não são substituídas por esse canal.
+
+O pacote novo não substitui `br.com.limalabs.jogoteca.stable`, da 0.2.2. A primeira instalação do novo canal não importa dados antigos. A tag `app-v0.3.0` é ignorada pelo atualizador antigo. Veja [como configurar e assinar](docs/assinatura-github.md).
 
 ## Validação
 

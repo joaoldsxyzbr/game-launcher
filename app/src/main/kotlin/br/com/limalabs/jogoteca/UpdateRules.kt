@@ -5,11 +5,12 @@ import java.net.URI
 internal object UpdateRules {
     const val REPO = "joaoldsxyzbr/game-launcher"
     const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
-    private val TAG = Regex("v(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})")
+    const val TAG_PREFIX = "app-v"
+    private val TAG = Regex("app-v(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})")
 
     fun isNewer(tag: String, currentName: String?): Boolean {
         val next = parts(tag) ?: return false
-        val current = parts("v" + currentName) ?: return false
+        val current = parts(TAG_PREFIX + currentName) ?: return false
         val changed = next.indices.firstOrNull { next[it] != current[it] } ?: return false
         return next[changed] > current[changed]
     }

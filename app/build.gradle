@@ -10,12 +10,13 @@ android {
         applicationId 'br.com.limalabs.jogoteca'
         minSdk 29
         targetSdk 35
-        versionCode providers.gradleProperty('jogotecaFixtureCode').orElse('4').get().toInteger()
-        versionName providers.gradleProperty('jogotecaFixtureVersion').orElse('0.2.2').get()
+        versionCode providers.gradleProperty('jogotecaFixtureCode').orElse('5').get().toInteger()
+        versionName providers.gradleProperty('jogotecaFixtureVersion').orElse('0.3.0').get()
     }
     buildTypes {
         release {
-            applicationIdSuffix '.stable'
+            applicationIdSuffix '.app'
+            resValue 'string', 'app_name', 'Jogoteca Nova'
         }
         debug {
             applicationIdSuffix '.nexttest'
