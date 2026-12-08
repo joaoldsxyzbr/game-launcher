@@ -17,11 +17,17 @@ bash tests/run.sh
 gradle :app:assembleDebug :app:lintDebug
 ```
 
-O APK de teste sai em `app/build/outputs/apk/debug/app-debug.apk`. A prévia usa o pacote `br.com.limalabs.jogoteca.preview` para instalar lado a lado com a anterior, sem apagar seus dados. A versão mínima do projeto é Android 10 (API 29). Há workflow de build para uso quando o projeto estiver em um repositório GitHub.
+O APK de teste sai em `app/build/outputs/apk/debug/app-debug.apk`. A prévia usa o pacote `br.com.limalabs.jogoteca.nexttest` para instalar lado a lado com a anterior, sem apagar seus dados. A versão mínima do projeto é Android 10 (API 29). Há workflow de build para uso quando o projeto estiver em um repositório GitHub.
 
 ## Privacidade e limites
 
-O manifesto consulta apenas atividades visíveis com `MAIN` + `LAUNCHER`; não pede `QUERY_ALL_PACKAGES` nem `INTERNET`. A detecção automática depende da categoria publicada pelo app e se limita àquilo que o Android torna visível ao perfil atual. Preferências locais `SharedPreferences`; não coletamos tempo de tela e não alteramos configurações de jogos ou desempenho do sistema.
+O manifesto consulta apenas atividades visíveis com `MAIN` + `LAUNCHER`; não pede `QUERY_ALL_PACKAGES` nem usa dados da biblioteca para acessar serviços externos. As prévias também não declaram `INTERNET`. A detecção automática depende da categoria publicada pelo app e se limita àquilo que o Android torna visível ao perfil atual. Preferências locais `SharedPreferences`; não coletamos tempo de tela e não alteramos configurações de jogos ou desempenho do sistema.
+
+## Atualizações da edição GitHub
+
+A edição oficial `br.com.limalabs.jogoteca.stable` consulta o GitHub **somente** pelo botão **Mais opções → Verificar atualização**, sem enviar a biblioteca. Só baixa após confirmação e só oferece ao instalador do Android APK da mesma assinatura, mesmo pacote e com código de versão maior. Não há atualização silenciosa. Prévias não consultam o GitHub nem instalam APKs.
+
+O canal oficial requer a primeira release assinada: mantenha a mesma chave protegida fora do código-fonte, o mesmo ID de pacote, `versionCode` crescente e publique uma release estável `vX.Y.Z` com o asset `Jogoteca.apk`. Use um ambiente GitHub protegido ou assinatura offline; nunca coloque chaves ou senhas no repositório. Antes de publicar, confira o APK com `apksigner verify --print-certs`, e faça o teste de atualização com dois APKs de versões consecutivas assinados com a mesma chave. As prévias antigas não são substituídas por esse canal.
 
 ## Validação
 

@@ -24,6 +24,16 @@ object LibraryModelTest {
             .list(LibraryModel.Filter.ALL, "").isEmpty())
         check(LibraryModel(catalog, setOf("c"), setOf("c"), setOf("c"), mapOf("c" to 10L))
             .list(LibraryModel.Filter.RECENT, "").isEmpty())
-        println("11 verificações da biblioteca Kotlin passaram.")
+        check(UpdateRules.isNewer("v1.10.0", "1.9.9"))
+        check(!UpdateRules.isNewer("v1.9.9", "1.10.0"))
+        check(!UpdateRules.isNewer("v1.10.0", "1.10.0"))
+        check(!UpdateRules.isNewer("v1.10.1-beta", "1.10.0"))
+        check(!UpdateRules.isNewer("v1.10.1", "1.10.0-preview"))
+        check(UpdateRules.allows(java.net.URI(UpdateRules.API_URL), false, 0))
+        check(!UpdateRules.allows(java.net.URI("http://api.github.com/"), false, 0))
+        check(UpdateRules.allows(java.net.URI("https://release-assets.githubusercontent.com/fixture"), true, 1))
+        check(!UpdateRules.allows(java.net.URI("https://release-assets.githubusercontent.com.invalid/fixture"), true, 1))
+        check(!UpdateRules.allows(java.net.URI("https://spoof@release-assets.githubusercontent.com/fixture"), true, 1))
+        println("21 verificações Kotlin passaram.")
     }
 }

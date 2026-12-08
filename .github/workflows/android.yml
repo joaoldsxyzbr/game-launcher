@@ -44,15 +44,23 @@ jobs:
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - run: python3 tests/icon-binding-check.py
-      - run: gradle --no-daemon :app:verifyLibraryModel :app:assembleDebug :app:lintDebug
+      - run: gradle --no-daemon :app:verifyLibraryModel :app:assembleDebug :app:lintDebug :app:assembleRelease :app:lintRelease
       - name: Verificar APK e permissões
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='br.com.limalabs.jogoteca.nexttest'"
-          ! "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "$apk" | grep -E 'QUERY_ALL_PACKAGES|INTERNET|PACKAGE_USAGE_STATS|BIND_ACCESSIBILITY_SERVICE'
+          ! "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "$apk" | grep -E 'QUERY_ALL_PACKAGES|REQUEST_INSTALL_PACKAGES|INTERNET|PACKAGE_USAGE_STATS|BIND_ACCESSIBILITY_SERVICE'
           cp "$apk" Jogoteca-0.2.2-teste.apk
           sha256sum Jogoteca-0.2.2-teste.apk
+      - name: Validar o manifesto da edição GitHub
+        run: |
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          "$aapt" dump badging "$apk" | grep -F "package: name='br.com.limalabs.jogoteca.stable'"
+          "$aapt" dump permissions "$apk" | grep -F "android.permission.INTERNET"
+          "$aapt" dump permissions "$apk" | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
+          ! "$aapt" dump permissions "$apk" | grep -E 'QUERY_ALL_PACKAGES|PACKAGE_USAGE_STATS|BIND_ACCESSIBILITY_SERVICE'
       - name: Rodar o APK no Android 15
         shell: bash
         run: |

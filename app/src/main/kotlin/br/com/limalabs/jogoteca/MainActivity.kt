@@ -34,6 +34,7 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import java.lang.ref.WeakReference
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
     private val selectedSurface = 0xff302442.toInt()
     private val font = Typeface.create("sans-serif", Typeface.NORMAL)
     private val strong = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val updater by lazy { UpdateController(this) }
     private val scanner = Executors.newSingleThreadExecutor()
     private val iconLoader = Executors.newSingleThreadExecutor()
     private data class IconKey(val id: String, val source: String?, val resource: Int)
@@ -92,6 +94,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        updater.close()
         scanner.shutdownNow()
         iconLoader.shutdownNow()
         iconRequests.clear()
@@ -167,6 +170,21 @@ class MainActivity : Activity() {
         }
         button(add, surface, 14, border, ::openPicker)
         header.addView(add, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val menu = label("⋮", 25, muted).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Mais opções"
+        }
+        button(menu, surface, 14, border) {
+            PopupMenu(this, menu).apply {
+                this.menu.add("Verificar atualização")
+                setOnMenuItemClickListener {
+                    updater.check()
+                    true
+                }
+                show()
+            }
+        }
+        header.addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         root.addView(header)
 
         featured = LinearLayout(this).apply {
