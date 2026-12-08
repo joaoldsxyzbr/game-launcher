@@ -220,6 +220,7 @@ class MainActivity : Activity() {
             maxLines = if (landscape) 1 else 2
             ellipsize = TextUtils.TruncateAt.END
         }
+        title.addView(subtitle)
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         search = searchField("Buscar na biblioteca")
         if (landscape) {
