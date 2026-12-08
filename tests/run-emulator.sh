@@ -32,18 +32,6 @@ adb -s "$serial" shell 'wm dismiss-keyguard; input keyevent 82; wm size 1080x220
 bash tests/android-fixtures.sh "$RUNNER_TEMP/jogoteca-fixtures"
 for apk in "$RUNNER_TEMP/jogoteca-fixtures/"*.apk; do adb -s "$serial" install "$apk"; done
 adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk
-if [[ "${JOGOTECA_ORG_ONLY:-}" == 1 ]]; then
-  bash tests/android-fixtures.sh "$RUNNER_TEMP/jogoteca-scroll-fixtures" scroll
-  for apk in "$RUNNER_TEMP/jogoteca-scroll-fixtures/"*.apk; do adb -s "$serial" install "$apk"; done
-  bash tests/android-cover-fixture.sh "$RUNNER_TEMP/jogoteca-cover.apk"
-  adb -s "$serial" install "$RUNNER_TEMP/jogoteca-cover.apk"
-  python3 tests/android-organization.py "$serial" android-smoke || {
-    adb -s "$serial" logcat -b crash -d || true
-    adb -s "$serial" exec-out screencap -p > android-smoke/falha-organizacao.png || true
-    exit 1
-  }
-  exit 0
-fi
 python3 tests/android-ui.py "$serial" android-smoke || {
   adb -s "$serial" logcat -b crash -d || true
   adb -s "$serial" exec-out screencap -p > android-smoke/falha.png || true
@@ -65,4 +53,8 @@ fi
 adb -s "$serial" shell pm clear br.com.limalabs.jogoteca.nexttest
 bash tests/android-cover-fixture.sh "$RUNNER_TEMP/jogoteca-cover.apk"
 adb -s "$serial" install "$RUNNER_TEMP/jogoteca-cover.apk"
-python3 tests/android-organization.py "$serial" android-smoke
+python3 tests/android-organization.py "$serial" android-smoke || {
+  adb -s "$serial" logcat -b crash -d || true
+  adb -s "$serial" exec-out screencap -p > android-smoke/falha-organizacao.png || true
+  exit 1
+}
