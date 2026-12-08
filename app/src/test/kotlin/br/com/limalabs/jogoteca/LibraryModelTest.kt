@@ -34,6 +34,12 @@ object LibraryModelTest {
         check(UpdateRules.allows(java.net.URI("https://release-assets.githubusercontent.com/fixture"), true, 1))
         check(!UpdateRules.allows(java.net.URI("https://release-assets.githubusercontent.com.invalid/fixture"), true, 1))
         check(!UpdateRules.allows(java.net.URI("https://spoof@release-assets.githubusercontent.com/fixture"), true, 1))
-        println("21 verificações Kotlin passaram.")
+        val mixed = LibraryModel(catalog, setOf("c"), emptySet(), setOf("b"), mapOf("c" to 20L, "a" to 10L))
+        check(mixed.list(LibraryModel.Filter.ALL, sort = LibraryModel.Sort.FAVORITES_FIRST).map { it.id } == listOf("b", "a", "c"))
+        check(mixed.list(LibraryModel.Filter.ALL, sort = LibraryModel.Sort.LAST_PLAYED).map { it.id } == listOf("c", "a", "b"))
+        check(mixed.list(LibraryModel.Filter.ALL, members = setOf("a", "gone", "b")).map { it.id } == listOf("a", "b"))
+        check(mixed.list(LibraryModel.Filter.ALL, "cafe", members = setOf("a", "b")).isEmpty())
+        check(mixed.list(LibraryModel.Filter.FAVORITES, members = setOf("a", "c")).isEmpty())
+        println("26 verificações Kotlin passaram.")
     }
 }

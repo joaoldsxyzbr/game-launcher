@@ -48,3 +48,7 @@ if [[ -n "${JOGOTECA_STABLE_FIXTURES:-}" ]]; then
     "$JOGOTECA_STABLE_FIXTURES/0.2.2.apk" "$JOGOTECA_STABLE_FIXTURES/0.2.3.apk" \
     "$JOGOTECA_STABLE_FIXTURES/foreign.apk"
 fi
+
+# Fresh debug preferences for organization tests (isolated emulator only).
+adb -s "$serial" shell pm clear br.com.limalabs.jogoteca.nexttest
+python3 tests/android-organization.py "$serial" android-smoke

@@ -44,7 +44,7 @@ def tap(name, prop="text"):
 
 
 def game_action(name):
-    return f"Abrir {name}. Toque prolongado para remover da biblioteca."
+    return f"Abrir {name}. Toque prolongado para opções."
 
 
 def verify_game(name):

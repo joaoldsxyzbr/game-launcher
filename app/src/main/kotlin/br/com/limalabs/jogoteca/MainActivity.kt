@@ -6,6 +6,7 @@ import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
@@ -23,6 +24,9 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.LruCache
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -37,6 +41,9 @@ import android.widget.ListView
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -78,13 +85,37 @@ class MainActivity : Activity() {
     private lateinit var adapter: GameAdapter
     private val tabs = mutableListOf<TextView>()
     private var filter = LibraryModel.Filter.ALL
+    private enum class Layout(val title: String) { COMPACT("Grade compacta"), LIST("Lista"), CONSOLE("Modo console") }
+    private data class Shelf(val id: String, val name: String, val members: Set<String> = emptySet())
+    private val covers by lazy { LocalCovers(this) }
+    private var layout = Layout.COMPACT
+    private var sort = LibraryModel.Sort.NAME
+    private var showHero = false
+    private var shelves = emptyList<Shelf>()
+    private var currentShelf: String? = null
+    private var pendingCover: String? = null
+    private var returningTo: String? = null
+    private var controllerPosition = 0
+    private var axisX = 0
+    private var axisY = 0
+    private lateinit var shelfButton: TextView
+    private val landscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private var scanVersion = 0
     private var scanned = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         prefs = getSharedPreferences("library", MODE_PRIVATE)
+        layout = Layout.entries.firstOrNull { it.name == prefs.getString("layout", null) } ?: Layout.COMPACT
+        sort = LibraryModel.Sort.entries.firstOrNull { it.name == prefs.getString("sort", null) } ?: LibraryModel.Sort.NAME
+        showHero = prefs.getBoolean("featuredEnabled", false)
+        shelves = readShelves()
+        currentShelf = state?.getString("shelf")?.takeIf { id -> shelves.any { it.id == id } }
+        filter = LibraryModel.Filter.entries.firstOrNull { it.name == state?.getString("filter") } ?: LibraryModel.Filter.ALL
+        pendingCover = state?.getString("pendingCover")
+        returningTo = state?.getString("returnTo")
         setContentView(build())
+        state?.getString("search")?.let { search.setText(it) }
     }
 
     override fun onResume() {
@@ -93,7 +124,18 @@ class MainActivity : Activity() {
         scan()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("shelf", currentShelf)
+        outState.putString("filter", filter.name)
+        outState.putString("search", search.text.toString())
+        outState.putString("pendingCover", pendingCover)
+        outState.putString("returnTo", returningTo ?: visible.getOrNull(
+            if (layout == Layout.CONSOLE && grid.hasFocus()) controllerPosition else grid.firstVisiblePosition)?.id)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onDestroy() {
+        covers.close()
         updater.close()
         scanner.shutdownNow()
         iconLoader.shutdownNow()
@@ -176,9 +218,21 @@ class MainActivity : Activity() {
         }
         button(menu, surface, 14, border) {
             PopupMenu(this, menu).apply {
+                this.menu.add("Visualização")
+                this.menu.add("Ordenar por")
+                this.menu.add(if (showHero) "Ocultar destaque" else "Mostrar destaque")
                 this.menu.add("Verificar atualização")
                 setOnMenuItemClickListener {
-                    updater.check()
+                    when (it.title.toString()) {
+                        "Visualização" -> chooseLayout()
+                        "Ordenar por" -> chooseSort()
+                        "Verificar atualização" -> updater.check()
+                        else -> {
+                            showHero = !showHero
+                            prefs.edit().putBoolean("featuredEnabled", showHero).apply()
+                            refresh()
+                        }
+                    }
                     true
                 }
                 show()
@@ -223,6 +277,12 @@ class MainActivity : Activity() {
             filters.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i != 0) marginStart = dp(7) })
         }
         root.addView(filters)
+        shelfButton = label("Coleções ▾", 13, muted, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        button(shelfButton, bg, 10, run = ::openCollections)
+        root.addView(shelfButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(3) })
 
         val content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
@@ -235,6 +295,13 @@ class MainActivity : Activity() {
         }
         adapter = GameAdapter()
         grid.adapter = adapter
+        grid.setOnItemClickListener { _, _, position, _ ->
+            if (layout == Layout.CONSOLE) visible.getOrNull(position)?.let(::launch)
+        }
+        grid.setOnItemLongClickListener { _, _, position, _ ->
+            if (layout != Layout.CONSOLE) return@setOnItemLongClickListener false
+            visible.getOrNull(position)?.let(::gameOptions) != null
+        }
         empty = label("Procurando jogos…", 15, muted).apply {
             gravity = Gravity.CENTER
             setPadding(dp(22), 0, dp(22), 0)
@@ -293,7 +360,7 @@ class MainActivity : Activity() {
                 iconCache.put(key, bitmap)
                 targets?.forEach { ref ->
                     val view = ref.get()
-                    if (view != null && view.tag == key) view.setImageBitmap(bitmap)
+                    if (view != null && view.tag == key && !covers.isShowing(view, key.id)) view.setImageBitmap(bitmap)
                 }
             }
         }
@@ -352,8 +419,19 @@ class MainActivity : Activity() {
             library.size == 1 -> "1 jogo na biblioteca"
             else -> "${library.size} jogos na biblioteca"
         }
+        val selectedShelf = shelves.firstOrNull { it.id == currentShelf }
+        shelfButton.text = if (selectedShelf == null) "Coleções ▾" else "Coleção: " + selectedShelf.name + " ▾"
+        val anchor = returningTo ?: visible.getOrNull(
+            if (layout == Layout.CONSOLE && grid.hasFocus()) controllerPosition else grid.firstVisiblePosition)?.id
         showFeatured(library, data)
-        visible = data.list(filter, search.text.toString())
+        visible = data.list(filter, search.text.toString(), sort, selectedShelf?.members)
+        val columns = when (layout) {
+            Layout.COMPACT -> if (landscape) 5 else if (resources.configuration.screenWidthDp >= 350) 3 else 2
+            Layout.LIST -> 1
+            Layout.CONSOLE -> if (landscape) 4 else 2
+        }
+        if (grid.numColumns != columns) grid.numColumns = columns
+        grid.descendantFocusability = if (layout == Layout.CONSOLE) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
         tabs.forEachIndexed { i, view ->
             val item = LibraryModel.Filter.entries[i]
             view.isSelected = item == filter
@@ -364,7 +442,10 @@ class MainActivity : Activity() {
                 refresh()
             }
         }
+        controllerPosition = (anchor?.let { id -> visible.indexOfFirst { it.id == id } } ?: -1).coerceAtLeast(0)
         adapter.notifyDataSetChanged()
+        if (returningTo != null && visible.any { it.id == returningTo }) returningTo = null
+        if (visible.isNotEmpty() && (controllerPosition > 0 || layout == Layout.CONSOLE)) grid.setSelection(controllerPosition)
         grid.visibility = if (visible.isEmpty()) View.GONE else View.VISIBLE
         empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         empty.text = when {
@@ -372,12 +453,14 @@ class MainActivity : Activity() {
             search.length() > 0 -> "Nenhum jogo corresponde à busca."
             filter == LibraryModel.Filter.FAVORITES -> "Toque na estrela de um jogo para favoritar."
             filter == LibraryModel.Filter.RECENT -> "Os jogos abertos pela Jogoteca aparecem aqui."
+            selectedShelf != null -> "Coleção vazia. Toque em Coleção, depois em Editar jogos."
             else -> "Nenhum jogo encontrado. Toque em + para adicionar um jogo instalado."
         }
     }
 
     private fun showFeatured(library: List<LibraryModel.Entry>, model: LibraryModel) {
-        if (filter != LibraryModel.Filter.ALL || search.length() > 0 || library.isEmpty()) {
+        if (!showHero || landscape || currentShelf != null ||
+            filter != LibraryModel.Filter.ALL || search.length() > 0 || library.isEmpty()) {
             featured.visibility = View.GONE
             return
         }
@@ -456,6 +539,7 @@ class MainActivity : Activity() {
                 prefs.edit().putStringSet("manual", set("manual").apply { addAll(selected) })
                     .putStringSet("hidden", set("hidden").apply { removeAll(selected) }).apply()
                 filter = LibraryModel.Filter.ALL
+                currentShelf = null
                 search.setText("")
                 refresh()
                 dialog.dismiss()
@@ -536,6 +620,7 @@ class MainActivity : Activity() {
     private fun launch(row: LibraryModel.Entry) {
         val target = components[row.id] ?: return
         try {
+            returningTo = row.id
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(ComponentName(row.id, target.activityInfo.name)))
             prefs.edit().putLong("played:${row.id}", System.currentTimeMillis()).apply()
@@ -565,47 +650,296 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun chooseLayout() {
+        AlertDialog.Builder(this).setTitle("Visualização")
+            .setSingleChoiceItems(Layout.entries.map { it.title }.toTypedArray(), layout.ordinal) { dialog, index ->
+                layout = Layout.entries[index]
+                prefs.edit().putString("layout", layout.name).apply()
+                refresh()
+                dialog.dismiss()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun chooseSort() {
+        AlertDialog.Builder(this).setTitle("Ordenar por")
+            .setSingleChoiceItems(LibraryModel.Sort.entries.map { it.title }.toTypedArray(), sort.ordinal) { dialog, index ->
+                sort = LibraryModel.Sort.entries[index]
+                prefs.edit().putString("sort", sort.name).apply()
+                refresh()
+                dialog.dismiss()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun readShelves(): List<Shelf> = runCatching {
+        val raw = JSONArray(prefs.getString("collections", "[]") ?: "[]")
+        (0 until raw.length()).mapNotNull { index ->
+            val item = raw.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("id")
+            val name = item.optString("name")
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            val members = item.optJSONArray("members") ?: JSONArray()
+            Shelf(id, name, (0 until members.length()).mapNotNull { i -> members.optString(i).takeIf(String::isNotBlank) }.toSet())
+        }
+    }.getOrDefault(emptyList())
+
+    private fun storeShelves(next: List<Shelf>) {
+        shelves = next
+        val payload = JSONArray()
+        for (shelf in next) {
+            val members = JSONArray()
+            shelf.members.forEach { members.put(it) }
+            payload.put(JSONObject().put("id", shelf.id).put("name", shelf.name).put("members", members))
+        }
+        prefs.edit().putString("collections", payload.toString()).apply()
+        refresh()
+    }
+
+    private fun openCollections() {
+        val selected = shelves.firstOrNull { it.id == currentShelf }
+        val options = listOf("Toda a biblioteca") + shelves.map { it.name } + listOfNotNull(
+            "Nova coleção", selected?.let { "Editar jogos da coleção" }, selected?.let { "Renomear coleção" },
+            selected?.let { "Excluir coleção" })
+        AlertDialog.Builder(this).setTitle("Coleções")
+            .setItems(options.toTypedArray()) { _, index ->
+                when {
+                    index == 0 -> { currentShelf = null; refresh() }
+                    index <= shelves.size -> { currentShelf = shelves[index - 1].id; refresh() }
+                    index == shelves.size + 1 -> nameShelf(null)
+                    index == shelves.size + 2 && selected != null -> editMembers(selected)
+                    index == shelves.size + 3 && selected != null -> nameShelf(selected)
+                    selected != null -> confirmRemoveShelf(selected)
+                }
+            }.setNegativeButton("Fechar", null).show()
+    }
+
+    private fun nameShelf(existing: Shelf?) {
+        val field = searchField("Nome da coleção").apply { setText(existing?.name.orEmpty()) }
+        val container = FrameLayout(this).apply {
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+            addView(field, FrameLayout.LayoutParams(-1, -2))
+        }
+        val prompt = AlertDialog.Builder(this).setTitle(if (existing == null) "Nova coleção" else "Renomear coleção")
+            .setView(container).setNegativeButton("Cancelar", null).setPositiveButton("Salvar", null).create()
+        prompt.show()
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = field.text.toString().trim()
+            if (name.isEmpty() || name.length > 35) {
+                field.error = "Use de 1 a 35 caracteres."
+            } else if (shelves.any { it.id != existing?.id && LibraryModel.normalize(it.name) == LibraryModel.normalize(name) }) {
+                field.error = "Já existe uma coleção com esse nome."
+            } else {
+                val shelf = (existing ?: Shelf(UUID.randomUUID().toString(), name)).copy(name = name)
+                storeShelves(if (existing == null) shelves + shelf else shelves.map { if (it.id == shelf.id) shelf else it })
+                currentShelf = shelf.id
+                filter = LibraryModel.Filter.ALL
+                search.setText("")
+                refresh()
+                prompt.dismiss()
+                if (existing == null) editMembers(shelf)
+            }
+        }
+    }
+
+    private fun editMembers(shelf: Shelf) {
+        val games = model().list(LibraryModel.Filter.ALL)
+        if (games.isEmpty()) {
+            toast("Adicione um jogo à biblioteca primeiro.")
+            return
+        }
+        val newMembers = shelf.members.toMutableSet()
+        AlertDialog.Builder(this).setTitle("Editar jogos: " + shelf.name)
+            .setMultiChoiceItems(games.map { it.label }.toTypedArray(),
+                BooleanArray(games.size) { games[it].id in newMembers }) { _, index, checked ->
+                val id = games[index].id
+                if (checked) newMembers.add(id) else newMembers.remove(id)
+            }.setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
+                storeShelves(shelves.map { if (it.id == shelf.id) it.copy(members = newMembers) else it })
+            }.show()
+    }
+
+    private fun confirmRemoveShelf(shelf: Shelf) {
+        AlertDialog.Builder(this).setTitle("Excluir coleção?")
+            .setMessage("Os jogos continuam instalados e na biblioteca.")
+            .setNegativeButton("Cancelar", null).setPositiveButton("Excluir") { _, _ ->
+                currentShelf = null
+                storeShelves(shelves.filterNot { it.id == shelf.id })
+            }.show()
+    }
+
+    private fun gameOptions(game: LibraryModel.Entry) {
+        val items = listOf(if (game.id in favorites) "Remover dos favoritos" else "Favoritar",
+            "Colocar em coleções", "Escolher capa", "Remover capa", "Remover da biblioteca")
+        AlertDialog.Builder(this).setTitle(game.label).setItems(items.toTypedArray()) { _, index ->
+            when (index) {
+                0 -> favorite(game.id)
+                1 -> {
+                    if (shelves.isEmpty()) {
+                        nameShelf(null)
+                    } else {
+                        val chosen = shelves.map { game.id in it.members }.toBooleanArray()
+                        AlertDialog.Builder(this).setTitle("Colocar em coleções")
+                            .setMultiChoiceItems(shelves.map { it.name }.toTypedArray(), chosen) { _, i, checked ->
+                                chosen[i] = checked
+                            }.setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
+                                storeShelves(shelves.mapIndexed { i, shelf ->
+                                    shelf.copy(members = if (chosen[i]) shelf.members + game.id else shelf.members - game.id)
+                                })
+                            }.show()
+                    }
+                }
+                2 -> {
+                    pendingCover = game.id
+                    try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("image/*"), 701)
+                    } catch (_: ActivityNotFoundException) {
+                        pendingCover = null
+                        toast("Seletor de imagens indisponível.")
+                    }
+                }
+                3 -> covers.remove(game.id) { refresh() }
+                4 -> hide(game)
+            }
+        }.setNegativeButton("Cancelar", null).show()
+    }
+
+    @Deprecated("Framework result API, retained to avoid AndroidX dependencies.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 701) return
+        val id = pendingCover
+        pendingCover = null
+        val uri = data?.data
+        if (id == null || uri == null || resultCode != RESULT_OK) return
+        covers.importImage(id, uri) { ok ->
+            toast(if (ok) "Capa salva no aparelho." else "Não consegui ler essa imagem.")
+            if (ok) refresh()
+        }
+    }
+
+    private fun moveController(x: Int, y: Int): Boolean {
+        if (visible.isEmpty()) return false
+        if (!grid.hasFocus()) {
+            if (y <= 0) return false
+            grid.requestFocus()
+            grid.setSelection(controllerPosition)
+            return true
+        }
+        val selected = grid.selectedItemPosition.takeIf { it in visible.indices } ?: controllerPosition
+        val columns = grid.numColumns.coerceAtLeast(1)
+        controllerPosition = (selected + y * columns + x).coerceIn(0, visible.lastIndex)
+        grid.setSelection(controllerPosition)
+        return true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (layout == Layout.CONSOLE && event.action == KeyEvent.ACTION_DOWN && ::grid.isInitialized &&
+            !search.hasFocus()) {
+            val handled = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> moveController(-1, 0)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> moveController(1, 0)
+                KeyEvent.KEYCODE_DPAD_UP -> moveController(0, -1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> moveController(0, 1)
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (grid.hasFocus() && event.repeatCount == 0) {
+                        val position = grid.selectedItemPosition.takeIf { it in visible.indices } ?: controllerPosition
+                        visible.getOrNull(position)?.let(::launch) != null
+                    } else false
+                }
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    val step = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
+                    val values = LibraryModel.Filter.entries
+                    filter = values[(filter.ordinal + step + values.size) % values.size]
+                    refresh()
+                    grid.requestFocus()
+                    true
+                }
+                else -> false
+            }
+            if (handled) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (layout == Layout.CONSOLE && event.action == MotionEvent.ACTION_MOVE &&
+            event.isFromSource(InputDevice.SOURCE_JOYSTICK) && ::grid.isInitialized) {
+            val x = event.getAxisValue(MotionEvent.AXIS_HAT_X).roundToInt().coerceIn(-1, 1)
+            val y = event.getAxisValue(MotionEvent.AXIS_HAT_Y).roundToInt().coerceIn(-1, 1)
+            val changed = x != axisX || y != axisY
+            axisX = x
+            axisY = y
+            if (changed && (x != 0 || y != 0)) return moveController(x, y)
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     private inner class GameAdapter : BaseAdapter() {
         override fun getCount() = visible.size
         override fun getItem(position: Int) = visible[position]
         override fun getItemId(position: Int) = position.toLong()
+        override fun getViewTypeCount() = Layout.entries.size
+        override fun getItemViewType(position: Int) = layout.ordinal
         override fun getView(position: Int, old: View?, parent: ViewGroup): View =
-            ((old as? GameTile) ?: GameTile()).apply { bind(getItem(position)) }
+            ((old as? GameTile)?.takeIf { it.kind == layout } ?: GameTile(layout)).apply { bind(getItem(position)) }
     }
 
-    private inner class GameTile : FrameLayout(this@MainActivity) {
+    private inner class GameTile(val kind: Layout) : FrameLayout(this@MainActivity) {
         private val launchArea = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            minimumHeight = dp(107)
+            orientation = if (kind == Layout.LIST) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = if (kind == Layout.LIST) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(8), dp(if (kind == Layout.LIST) 52 else 8), dp(8))
+            minimumHeight = dp(if (kind == Layout.LIST) 66 else 90)
         }
-        private val icon = appIcon(13)
+        private val icon = appIcon(11)
         private val title = label("", 13, text, true).apply {
-            gravity = Gravity.CENTER
+            gravity = if (kind == Layout.LIST) Gravity.CENTER_VERTICAL else Gravity.CENTER
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
         private var entry: LibraryModel.Entry? = null
-        private val star = label("", 20, accent, true).apply { gravity = Gravity.CENTER }
+        private val star = label("", 18, accent, true).apply { gravity = Gravity.CENTER }
         init {
             addView(launchArea, FrameLayout.LayoutParams(-1, -2))
-            launchArea.addView(icon, LinearLayout.LayoutParams(dp(53), dp(53)))
-            launchArea.addView(title, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-            addView(star, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END))
-            button(launchArea, surface, 16, border) { entry?.let { launch(it) } }
-            launchArea.setOnLongClickListener { entry?.let { hide(it) } != null }
-            button(star, Color.TRANSPARENT, 12) { entry?.let { favorite(it.id) } }
+            launchArea.addView(icon, when (kind) {
+                Layout.LIST -> LinearLayout.LayoutParams(dp(42), dp(42))
+                Layout.COMPACT -> LinearLayout.LayoutParams(dp(43), dp(43))
+                Layout.CONSOLE -> LinearLayout.LayoutParams(-1, dp(if (landscape) 80 else 105))
+            })
+            launchArea.addView(title, LinearLayout.LayoutParams(if (kind == Layout.LIST) 0 else -1, -2,
+                if (kind == Layout.LIST) 1f else 0f).apply {
+                if (kind == Layout.LIST) marginStart = dp(12) else topMargin = dp(5)
+            })
+            if (kind == Layout.CONSOLE) {
+                val states = android.graphics.drawable.StateListDrawable()
+                states.addState(intArrayOf(android.R.attr.state_selected), shape(selectedSurface, 14, accent))
+                states.addState(intArrayOf(), shape(surface, 14, border))
+                launchArea.background = states
+                launchArea.isDuplicateParentStateEnabled = true
+            } else {
+                addView(star, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END or
+                    (if (kind == Layout.LIST) Gravity.CENTER_VERTICAL else Gravity.TOP)))
+                button(star, Color.TRANSPARENT, 12) { entry?.let { favorite(it.id) } }
+                button(launchArea, surface, 14, border) { entry?.let { launch(it) } }
+                launchArea.setOnLongClickListener { entry?.let { gameOptions(it) } != null }
+            }
         }
 
         fun bind(row: LibraryModel.Entry) {
             entry = row
+            if (kind == Layout.CONSOLE) covers.reset(icon)
             loadGameIcon(row.id, icon)
+            if (kind == Layout.CONSOLE) {
+                icon.scaleType = ImageView.ScaleType.FIT_CENTER
+                covers.show(row.id, icon)
+            }
             title.text = row.label
-            launchArea.contentDescription = "Abrir ${row.label}. Toque prolongado para remover da biblioteca."
+            val description = "Abrir " + row.label + ". Toque prolongado para opções."
+            if (kind == Layout.CONSOLE) contentDescription = description else launchArea.contentDescription = description
             val pinned = row.id in favorites
             star.text = if (pinned) "★" else "☆"
-            star.contentDescription = if (pinned) "Remover dos favoritos: ${row.label}" else "Favoritar: ${row.label}"
+            star.contentDescription = (if (pinned) "Remover dos favoritos: " else "Favoritar: ") + row.label
         }
     }
 }

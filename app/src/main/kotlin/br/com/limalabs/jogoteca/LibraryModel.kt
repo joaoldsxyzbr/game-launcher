@@ -12,6 +12,7 @@ internal class LibraryModel(
     private val recent: Map<String, Long>
 ) {
     enum class Filter { ALL, FAVORITES, RECENT }
+    enum class Sort(val title: String) { NAME("Nome (A–Z)"), LAST_PLAYED("Último aberto"), FAVORITES_FIRST("Favoritos primeiro") }
     data class Entry(val id: String, val label: String, val game: Boolean)
 
     private val entries = deduplicate(catalog)
@@ -22,18 +23,21 @@ internal class LibraryModel(
 
     private fun visible(row: Entry) = row.id !in hidden && (row.game || row.id in included)
 
-    fun list(filter: Filter, search: String = ""): List<Entry> {
+    fun list(filter: Filter, search: String = "", sort: Sort = Sort.NAME, members: Set<String>? = null): List<Entry> {
         val query = normalize(search)
         val rows = entries.filter {
-            visible(it) && normalize(it.label).contains(query) && when (filter) {
+            visible(it) && (members == null || it.id in members) && normalize(it.label).contains(query) && when (filter) {
                 Filter.ALL -> true
                 Filter.FAVORITES -> it.id in favorites
                 Filter.RECENT -> it.id in recent
             }
         }
-        val order = if (filter == Filter.RECENT) {
-            compareByDescending<Entry> { recent[it.id] ?: 0 }.then(alphabetic)
-        } else alphabetic
+        val order = when {
+            filter == Filter.RECENT || sort == Sort.LAST_PLAYED ->
+                compareByDescending<Entry> { recent[it.id] ?: 0 }.then(alphabetic)
+            sort == Sort.FAVORITES_FIRST -> compareByDescending<Entry> { it.id in favorites }.then(alphabetic)
+            else -> alphabetic
+        }
         return rows.sortedWith(order)
     }
 

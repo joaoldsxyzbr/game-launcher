@@ -44,7 +44,7 @@ def tap(name, prop="text"):
 
 
 def game_action(name):
-    return f"Abrir {name}. Toque prolongado para remover da biblioteca."
+    return f"Abrir {name}. Toque prolongado para opções."
 
 
 def verify_game(name):
@@ -59,6 +59,8 @@ def screenshot(name):
 
 adb("shell", "am", "start", "-W", "-n", APP + "/" + ACTIVITY)
 find("Jogoteca")
+tap("Mais opções", "content-desc")
+tap("Mostrar destaque")
 find("EM DESTAQUE")
 for label in LABELS:
     verify_game(label)
