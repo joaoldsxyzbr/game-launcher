@@ -15,9 +15,9 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix '.preview'
+            applicationIdSuffix '.scrolltest'
             versionNameSuffix '-preview'
-            resValue 'string', 'app_name', 'Jogoteca Preview'
+            resValue 'string', 'app_name', 'Jogoteca Rolagem'
         }
     }
     compileOptions {

@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 serial, output = sys.argv[1:]
 out = Path(output)
 out.mkdir(parents=True, exist_ok=True)
-APP = "br.com.limalabs.jogoteca.preview"
+APP = "br.com.limalabs.jogoteca.scrolltest"
 ACTIVITY = "br.com.limalabs.jogoteca.MainActivity"
 LABELS = ("Neon Circuit", "Orbital Drift", "Pixel Dungeons")
 

@@ -40,5 +40,5 @@ python3 tests/android-ui.py "$serial" android-smoke || {
 
 bash tests/android-fixtures.sh "$RUNNER_TEMP/jogoteca-scroll-fixtures" scroll
 for apk in "$RUNNER_TEMP/jogoteca-scroll-fixtures/"*.apk; do adb -s "$serial" install "$apk"; done
-adb -s "$serial" shell am force-stop br.com.limalabs.jogoteca.preview
+adb -s "$serial" shell am force-stop br.com.limalabs.jogoteca.scrolltest
 python3 tests/android-scroll.py "$serial" android-smoke
