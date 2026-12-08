@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 serial, output = sys.argv[1:]
 out = Path(output)
 out.mkdir(parents=True, exist_ok=True)
-APP = "br.com.limalabs.jogoteca.preview"
+APP = "br.com.limalabs.jogoteca.nexttest"
 ACTIVITY = "br.com.limalabs.jogoteca.MainActivity"
 LABELS = ("Neon Circuit", "Orbital Drift", "Pixel Dungeons")
 
@@ -75,12 +75,18 @@ adb("shell", "input", "keyevent", "4")
 tap("Recentes")
 verify_game("Orbital Drift")
 tap("Adicionar jogo", "content-desc")
+find("Ver todos os apps")
+assert not any(n.get("text") == "Retrô de teste" for n in tree())
 tap("android.widget.EditText", "class")
-adb("shell", "input", "text", "retro")
-find("Retrô de teste")
+adb("shell", "input", "text", "teste")
 tap("Retrô de teste")
+tap("Simulador de teste")
+find("Adicionar 2 jogos")
+screenshot("Jogoteca-adicionar.png")
+tap("Adicionar 2 jogos")
 verify_game("Retrô de teste")
-find("4 jogos na biblioteca")
+verify_game("Simulador de teste")
+find("5 jogos na biblioteca")
 find("CONTINUAR JOGANDO")
 screenshot("Jogoteca-biblioteca.png")
 print("Android real: descoberta, favoritos, abertura, recentes e inclusão manual aprovados.")

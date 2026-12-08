@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 serial, output = sys.argv[1:]
 out = Path(output)
 out.mkdir(parents=True, exist_ok=True)
-APP = "br.com.limalabs.jogoteca.preview"
+APP = "br.com.limalabs.jogoteca.nexttest"
 ACTIVITY = "br.com.limalabs.jogoteca.MainActivity"
 LABELS = ("Neon Circuit", "Orbital Drift", "Pixel Dungeons")
 
@@ -73,7 +73,7 @@ def swipe(start, end):
 adb("shell", "dumpsys", "gfxinfo", APP, "reset")
 for _ in range(6):
     swipe(bottom, top)
-verify_game("ZZ Jogo 24")
+verify_game("ZZ Jogo 23")
 screenshot("Jogoteca-lista-rolada.png")
 for _ in range(6):
     swipe(top, bottom)

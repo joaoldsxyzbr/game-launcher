@@ -2,6 +2,7 @@ package br.com.limalabs.jogoteca
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -25,7 +26,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.widget.ArrayAdapter
+import android.view.WindowManager
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -378,36 +379,140 @@ class MainActivity : Activity() {
             toast(if (scanned) "Nenhum app disponível para adicionar." else "Ainda procurando apps.")
             return
         }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), 0) }
-        val query = searchField("Buscar app instalado")
-        content.addView(query)
-        val choices = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
-        val shown = mutableListOf<LibraryModel.Entry>()
-        val update = {
-            val normalized = LibraryModel.normalize(query.text.toString())
-            choices.setNotifyOnChange(false)
-            choices.clear()
-            shown.clear()
-            shown.addAll(options.filter { LibraryModel.normalize(it.label).contains(normalized) })
-            choices.addAll(shown.map { it.label })
-            choices.notifyDataSetChanged()
+        val indexed = options.map { it to LibraryModel.normalize(it.label) }
+        val selected = linkedSetOf<String>()
+        var allApps = false
+        var shown = emptyList<LibraryModel.Entry>()
+        val dialog = Dialog(this)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+            setBackgroundColor(bg)
+            isFocusableInTouchMode = true
         }
-        watch(query, update)
-        update()
-        val candidates = ListView(this).apply { adapter = choices }
-        content.addView(candidates, LinearLayout.LayoutParams(-1, dp(255)))
-        val dialog = AlertDialog.Builder(this).setTitle("Adicionar jogo")
-            .setView(content).setNegativeButton("Cancelar", null).create()
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(label("Adicionar jogo", 24, text, true).apply { isAccessibilityHeading = true },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        val close = label("×", 25, muted).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Fechar"
+        }
+        button(close, surface, 12, border) { dialog.dismiss() }
+        heading.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
+        body.addView(heading)
+        val intro = label("Escolha jogos que já estão instalados.", 14, muted)
+        body.addView(intro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        val query = searchField("Buscar jogo ou app instalado")
+        body.addView(query, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        val toggle = label("Ver todos os apps", 14, accent, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        body.addView(toggle, LinearLayout.LayoutParams(-1, dp(48)))
+        val viewport = FrameLayout(this)
+        body.addView(viewport, LinearLayout.LayoutParams(-1, 0, 1f))
+        val pickerAdapter = object : BaseAdapter() {
+            override fun getCount() = shown.size
+            override fun getItem(position: Int) = shown[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, old: View?, parent: ViewGroup): View =
+                ((old as? PickerRow) ?: PickerRow()).apply {
+                    val item = getItem(position)
+                    bind(item, item.id in selected)
+                }
+        }
+        val candidates = ListView(this).apply {
+            adapter = pickerAdapter
+            divider = shape(border, 0)
+            dividerHeight = dp(1)
+        }
+        viewport.addView(candidates, FrameLayout.LayoutParams(-1, -1))
+        val hint = label("", 15, muted).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(28), dp(16), dp(12))
+        }
+        viewport.addView(hint, FrameLayout.LayoutParams(-1, -2))
+        val save = label("", 15, ink, true).apply { gravity = Gravity.CENTER }
+        button(save, accent, 14) {
+            if (selected.isNotEmpty()) {
+                prefs.edit().putStringSet("manual", set("manual").apply { addAll(selected) })
+                    .putStringSet("hidden", set("hidden").apply { removeAll(selected) }).apply()
+                filter = LibraryModel.Filter.ALL
+                search.setText("")
+                refresh()
+                dialog.dismiss()
+            }
+        }
+        body.addView(save, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
+
+        fun updateSelection() {
+            save.text = when (selected.size) {
+                0 -> "Selecione jogos"
+                1 -> "Adicionar 1 jogo"
+                else -> "Adicionar ${selected.size} jogos"
+            }
+            save.isEnabled = selected.isNotEmpty()
+            save.alpha = if (save.isEnabled) 1f else 0.48f
+        }
+        fun updateList() {
+            val normalized = LibraryModel.normalize(query.text.toString())
+            shown = indexed.filter { (entry, name) ->
+                if (normalized.isNotEmpty()) name.contains(normalized) else allApps || entry.game
+            }.map { it.first }
+            pickerAdapter.notifyDataSetChanged()
+            toggle.text = if (allApps) "Mostrar só jogos detectados" else "Ver todos os apps"
+            toggle.visibility = if (normalized.isEmpty()) View.VISIBLE else View.GONE
+            hint.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
+            hint.text = if (normalized.isEmpty() && !allApps) {
+                "Não achou o jogo? Busque pelo nome ou veja todos os apps."
+            } else {
+                "Nenhum app encontrado."
+            }
+        }
+        button(toggle, bg, 8) {
+            allApps = !allApps
+            updateList()
+        }
         candidates.setOnItemClickListener { _, _, position, _ ->
             val item = shown.getOrNull(position) ?: return@setOnItemClickListener
-            prefs.edit().putStringSet("manual", set("manual").apply { add(item.id) })
-                .putStringSet("hidden", set("hidden").apply { remove(item.id) }).apply()
-            filter = LibraryModel.Filter.ALL
-            search.setText("")
-            refresh()
-            dialog.dismiss()
+            if (!selected.add(item.id)) selected.remove(item.id)
+            pickerAdapter.notifyDataSetChanged()
+            updateSelection()
         }
+        watch(query, ::updateList)
+        updateList()
+        updateSelection()
+        dialog.setContentView(body)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
+        dialog.window?.setLayout(-1, -1)
+        body.requestFocus()
+    }
+
+    private inner class PickerRow : LinearLayout(this@MainActivity) {
+        private val icon = appIcon(8)
+        private val name = label("", 15)
+        private val tick = label("", 20, accent).apply { gravity = Gravity.CENTER }
+        init {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(56)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addView(icon, LayoutParams(dp(36), dp(36)))
+            name.maxLines = 2
+            name.ellipsize = TextUtils.TruncateAt.END
+            addView(name, LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+            addView(tick, LayoutParams(dp(32), -2))
+        }
+        fun bind(entry: LibraryModel.Entry, selected: Boolean) {
+            name.text = entry.label
+            tick.text = if (selected) "✓" else "○"
+            contentDescription = if (selected) "${entry.label}, selecionado" else entry.label
+            isSelected = selected
+            setBackgroundColor(if (selected) selectedSurface else bg)
+            loadGameIcon(entry.id, icon)
+        }
     }
 
     private fun launch(row: LibraryModel.Entry) {

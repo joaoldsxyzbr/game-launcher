@@ -54,7 +54,7 @@ XML
   "$sdk/apksigner" sign --ks "$tmp/fixture.p12" --ks-pass pass:temporaryfixture --out "$out/$suffix.apk" "$p/aligned.apk"
 }
 if [[ "${2:-}" == scroll ]]; then
-  for n in $(seq -w 1 24); do
+  for n in $(seq -w 1 23); do
     build "extra$n" "ZZ Jogo $n" '#C9B5FF' 'M11,30L34,12 29,37 23,29 17,35Z' 'android:appCategory="game"'
   done
   exit 0
@@ -63,3 +63,4 @@ build orbital 'Orbital Drift' '#A8C9FF' 'M11,30L34,12 29,37 23,29 17,35Z' 'andro
 build neon 'Neon Circuit' '#DCFD84' 'M26,8L12,27h10l-2,13 16,-21H24Z' 'android:appCategory="game"'
 build pixel 'Pixel Dungeons' '#CFBBFF' 'M12,14h24v20H12zM17,20v8h4v-8zM27,20v8h4v-8z' 'android:appCategory="game"'
 build retro 'Retrô de teste' '#FFD6A0' 'M11,15h26v18H11zM17,22h6v-3h3v3h4v3h-4v4h-3v-4h-6z' ''
+build simulador 'Simulador de teste' '#A4E9F5' 'M9,12h30v24H9zM19,16v16h10V16z' ''
