@@ -2,6 +2,8 @@
 from pathlib import Path
 import re
 import hashlib
+import struct
+import zlib
 import subprocess
 import sys
 import time
@@ -105,6 +107,20 @@ screenshot("Jogoteca-colecao-offline.png")
 tap("Coleção: Offline ▾")
 tap("Toda a biblioteca")
 verify_game("Pixel Dungeons")
+# Also provide a physical file on primary storage: on some system picker
+# versions the root list switches to the device root instead of the test provider.
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+asset_name = "Jogoteca-Capa-Teste.png"
+fixture = out.parent / asset_name
+width, height = 360, 200
+raw = b"".join(b"\x00" + bytes(
+    value for x in range(width) for value in (51+x*140//width, 44+y*45//height, 125+x*80//width)
+) for y in range(height))
+fixture.write_bytes(b"\x89PNG\r\n\x1a\n" +
+    chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+    chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+adb("push", str(fixture), "/sdcard/Download/" + asset_name)
 item_menu("Pixel Dungeons")
 tap("Escolher capa")
 try:
@@ -112,7 +128,11 @@ try:
 except AssertionError:
     tap("Open navigation drawer", "content-desc")
 tap("Capas de teste")
-tap("Jogoteca-Capa-Teste.png")
+time.sleep(0.8)
+nodes = tree()
+if any(n.get("text") == "Download" for n in nodes):
+    tap("Download")
+tap(asset_name)
 find("Jogoteca")
 cover_file = "files/covers/" + hashlib.sha256(b"games.fixture.pixel").hexdigest() + ".jpg"
 for _ in range(12):
