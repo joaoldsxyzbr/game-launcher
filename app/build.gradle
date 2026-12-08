@@ -10,8 +10,8 @@ android {
         applicationId 'br.com.limalabs.jogoteca'
         minSdk 29
         targetSdk 35
-        versionCode 4
-        versionName '0.2.2'
+        versionCode providers.gradleProperty('jogotecaFixtureCode').orElse('4').get().toInteger()
+        versionName providers.gradleProperty('jogotecaFixtureVersion').orElse('0.2.2').get()
     }
     buildTypes {
         release {

@@ -61,6 +61,10 @@ jobs:
           "$aapt" dump permissions "$apk" | grep -F "android.permission.INTERNET"
           "$aapt" dump permissions "$apk" | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
           ! "$aapt" dump permissions "$apk" | grep -E 'QUERY_ALL_PACKAGES|PACKAGE_USAGE_STATS|BIND_ACCESSIBILITY_SERVICE'
+      - name: Separar APK oficial sem assinatura e preparar teste de migração
+        shell: bash
+        run: |
+          bash tests/stable-fixtures.sh
       - name: Rodar o APK no Android 15
         shell: bash
         run: |
@@ -82,3 +86,9 @@ jobs:
           path: Jogoteca-0.2.2-teste.apk
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jogoteca-candidata-oficial-sem-assinatura
+          path: stable-candidate/
+          if-no-files-found: error
+          retention-days: 21
