@@ -72,6 +72,7 @@ def item_menu(label):
     adb("shell", "input", "swipe", x, y, x, y, "700")
 
 def view(name):
+    tap("Abrir a\u00e7\u00f5es da biblioteca", "content-desc")
     tap("Mais opções", "content-desc")
     tap("Visualização")
     tap(name)
@@ -81,6 +82,7 @@ verify_game("Neon Circuit")
 find("Logo da Jogoteca", "content-desc")
 screenshot("Jogoteca-grade-compacta.png")
 view("Lista")
+tap("Abrir a\u00e7\u00f5es da biblioteca", "content-desc")
 tap("Mais opções", "content-desc")
 tap("Ordenar por")
 tap("Favoritos primeiro")

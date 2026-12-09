@@ -31,6 +31,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -38,7 +39,7 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.PopupMenu
+import android.widget.PopupWindow
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -75,6 +76,8 @@ class MainActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var subtitle: TextView
     private lateinit var empty: TextView
+    private lateinit var brand: LoadingCatView
+    private var greetOnReady = false
     private lateinit var featuredTag: TextView
     private lateinit var featuredTitle: TextView
     private lateinit var featuredPlay: TextView
@@ -82,6 +85,11 @@ class MainActivity : Activity() {
     private lateinit var featuredIcon: ImageView
     private lateinit var grid: GridView
     private lateinit var search: EditText
+    private lateinit var searchRow: LinearLayout
+    private lateinit var actionsButton: TextView
+    private var actionsPopup: PopupWindow? = null
+    private val libraryFilters = listOf(LibraryModel.Filter.ALL, LibraryModel.Filter.FAVORITES)
+    private var librarySearchOpen = false
     private lateinit var adapter: GameAdapter
     private val tabs = mutableListOf<TextView>()
     private var filter = LibraryModel.Filter.ALL
@@ -105,17 +113,38 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        greetOnReady = state == null
         prefs = getSharedPreferences("library", MODE_PRIVATE)
         layout = Layout.entries.firstOrNull { it.name == prefs.getString("layout", null) } ?: Layout.COMPACT
         sort = LibraryModel.Sort.entries.firstOrNull { it.name == prefs.getString("sort", null) } ?: LibraryModel.Sort.NAME
         showHero = prefs.getBoolean("featuredEnabled", false)
         shelves = readShelves()
         currentShelf = state?.getString("shelf")?.takeIf { id -> shelves.any { it.id == id } }
-        filter = LibraryModel.Filter.entries.firstOrNull { it.name == state?.getString("filter") } ?: LibraryModel.Filter.ALL
+        filter = libraryFilters.firstOrNull { it.name == state?.getString("filter") } ?: LibraryModel.Filter.ALL
         pendingCover = state?.getString("pendingCover")
         returningTo = state?.getString("returnTo")
-        setContentView(build())
-        state?.getString("search")?.let { search.setText(it) }
+        librarySearchOpen = state?.getBoolean("searchOpen") == true
+        val content = build()
+        setContentView(content)
+        if (state == null) waitForFirstLibraryFrame(content)
+        if (librarySearchOpen) state?.getString("search")?.let { search.setText(it) }
+    }
+
+    private fun waitForFirstLibraryFrame(content: View) {
+        // The system keeps its starting window until this Activity draws.
+        // Cap the wait so a stalled app scan cannot hold navigation indefinitely.
+        val limitMs = 1200L
+        val deadline = android.os.SystemClock.uptimeMillis() + limitMs
+        val requestFrame = Runnable { content.postInvalidateOnAnimation() }
+        content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!scanned && android.os.SystemClock.uptimeMillis() < deadline) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                content.removeCallbacks(requestFrame)
+                return true
+            }
+        })
+        content.postDelayed(requestFrame, limitMs)
     }
 
     override fun onResume() {
@@ -128,6 +157,7 @@ class MainActivity : Activity() {
         outState.putString("shelf", currentShelf)
         outState.putString("filter", filter.name)
         outState.putString("search", search.text.toString())
+        outState.putBoolean("searchOpen", librarySearchOpen)
         outState.putString("pendingCover", pendingCover)
         outState.putString("returnTo", returningTo ?: visible.getOrNull(
             if (layout == Layout.CONSOLE && grid.hasFocus()) controllerPosition else grid.firstVisiblePosition)?.id)
@@ -135,6 +165,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        actionsPopup?.dismiss()
         covers.close()
         updater.close()
         scanner.shutdownNow()
@@ -183,6 +214,33 @@ class MainActivity : Activity() {
         compoundDrawablePadding = dp(10)
     }
 
+    private fun renderSearchState() {
+        searchRow.visibility = if (librarySearchOpen) View.VISIBLE else View.GONE
+        actionsButton.visibility = if (librarySearchOpen) View.GONE else View.VISIBLE
+    }
+
+    private fun toggleLibrarySearch() {
+        librarySearchOpen = !librarySearchOpen
+        val keyboard = getSystemService(InputMethodManager::class.java)
+        if (librarySearchOpen) {
+            renderSearchState()
+            search.requestFocus()
+            search.post { if (librarySearchOpen && search.hasFocus()) {
+                keyboard?.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT)
+            } }
+        } else {
+            keyboard?.hideSoftInputFromWindow(search.windowToken, 0)
+            if (search.length() != 0) search.text.clear()
+            renderSearchState()
+            actionsButton.requestFocus()
+        }
+    }
+
+    @Deprecated("Uses the Activity back fallback after the keyboard is dismissed")
+    override fun onBackPressed() {
+        if (librarySearchOpen) toggleLibrarySearch() else super.onBackPressed()
+    }
+
     private fun build(): View {
         val verticalTop = if (landscape) 8 else 15
         val verticalBottom = if (landscape) 6 else 12
@@ -203,12 +261,11 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val brand = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_jogoteca)
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        brand = LoadingCatView(this, showDots = false).apply {
             contentDescription = "Logo da Jogoteca"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
-        val brandSize = if (landscape) 44 else 47
+        val brandSize = if (landscape) 46 else 52
         header.addView(brand, LinearLayout.LayoutParams(dp(brandSize), dp(brandSize)).apply { marginEnd = dp(8) })
         val title = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         title.addView(label("Jogoteca", if (landscape) 24 else 26, text, true).apply {
@@ -223,46 +280,21 @@ class MainActivity : Activity() {
         title.addView(subtitle)
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         search = searchField("Buscar na biblioteca")
-        if (landscape) {
-            header.addView(search, LinearLayout.LayoutParams(0, dp(48), 1.8f).apply {
-                marginStart = dp(12)
-                marginEnd = dp(9)
-            })
-        }
-        val add = label("+", 25, accent).apply {
-            gravity = Gravity.CENTER
-            contentDescription = "Adicionar jogo"
-        }
-        button(add, surface, 14, border, ::openPicker)
-        header.addView(add, LinearLayout.LayoutParams(dp(48), dp(48)))
-        val menu = label("⋮", 25, muted).apply {
-            gravity = Gravity.CENTER
-            contentDescription = "Mais opções"
-        }
-        button(menu, surface, 14, border) {
-            PopupMenu(this, menu).apply {
-                this.menu.add("Visualização")
-                this.menu.add("Ordenar por")
-                this.menu.add(if (showHero) "Ocultar destaque" else "Mostrar destaque")
-                this.menu.add("Verificar atualização")
-                setOnMenuItemClickListener {
-                    when (it.title.toString()) {
-                        "Visualização" -> chooseLayout()
-                        "Ordenar por" -> chooseSort()
-                        "Verificar atualização" -> updater.check()
-                        else -> {
-                            showHero = !showHero
-                            prefs.edit().putBoolean("featuredEnabled", showHero).apply()
-                            refresh()
-                        }
-                    }
-                    true
-                }
-                show()
+        searchRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(search, LinearLayout.LayoutParams(0, dp(48), 1f))
+            val close = label("\u00D7", 24, accent).apply {
+                gravity = Gravity.CENTER
+                contentDescription = "Fechar busca"
             }
+            button(close, surface, 14, border, ::toggleLibrarySearch)
+            addView(close, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         }
-        header.addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
+        if (landscape) {
+            header.addView(searchRow, LinearLayout.LayoutParams(0, dp(48), 2f).apply { marginStart = dp(12) })
+        }
         root.addView(header)
+        if (!landscape) root.addView(searchRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         featured = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -290,12 +322,9 @@ class MainActivity : Activity() {
         featured.addView(featuredIcon, LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginStart = dp(8) })
         root.addView(featured, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        if (!landscape) root.addView(search, LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(0, dp(14), 0, dp(8))
-        })
         watch(search, ::refresh)
         val filters = LinearLayout(this)
-        listOf("Todos", "Favoritos", "Recentes").forEachIndexed { i, name ->
+        listOf("Todos", "Favoritos").forEachIndexed { i, name ->
             val chip = label(name, 13, text, true).apply { gravity = Gravity.CENTER; minHeight = dp(44) }
             tabs.add(chip)
             filters.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i != 0) marginStart = dp(7) })
@@ -311,7 +340,6 @@ class MainActivity : Activity() {
             filters.addView(shelfButton, LinearLayout.LayoutParams(0, dp(44), 1.35f).apply { marginStart = dp(10) })
             root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         } else {
-            root.addView(filters)
             root.addView(shelfButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(3) })
         }
 
@@ -323,6 +351,8 @@ class MainActivity : Activity() {
             horizontalSpacing = dp(9)
             verticalSpacing = dp(9)
             isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(64))
         }
         adapter = GameAdapter()
         grid.adapter = adapter
@@ -333,14 +363,121 @@ class MainActivity : Activity() {
             if (layout != Layout.CONSOLE) return@setOnItemLongClickListener false
             visible.getOrNull(position)?.let(::gameOptions) != null
         }
-        empty = label("Procurando jogos…", 15, muted).apply {
+        empty = label("", 15, muted).apply {
             gravity = Gravity.CENTER
             setPadding(dp(22), 0, dp(22), 0)
         }
         content.addView(grid, FrameLayout.LayoutParams(-1, -1))
         content.addView(empty, FrameLayout.LayoutParams(-1, -1))
+        actionsButton = label("\u22EE", 30, ink, true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Abrir a\u00E7\u00F5es da biblioteca"
+            elevation = dp(3).toFloat()
+        }
+        button(actionsButton, accent, 18, run = ::openLibraryActions)
+        content.addView(actionsButton, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
+            marginEnd = dp(2)
+            bottomMargin = dp(4)
+        })
+        renderSearchState()
+        if (!landscape) {
+            filters.setPadding(dp(4), dp(4), dp(4), dp(4))
+            filters.background = shape(bg, 14, border)
+            root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
         root.requestFocus()
         return root
+    }
+
+    private fun menuRow(symbol: String, title: String, searchIcon: Boolean = false, run: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setPadding(dp(12), 0, dp(12), 0)
+            contentDescription = title
+        }
+        val icon = if (searchIcon) ImageView(this).apply {
+            setImageResource(R.drawable.ic_search)
+            setColorFilter(accent)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+        } else label(symbol, 21, accent).apply { gravity = Gravity.CENTER }
+        icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        row.addView(icon, LinearLayout.LayoutParams(dp(24), dp(32)).apply { marginEnd = dp(10) })
+        row.addView(label(title, 14, text, true).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
+        button(row, surface, 12, run = run)
+        return row
+    }
+
+    private fun menuPanel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        background = shape(surface, 20, border)
+    }
+
+    private fun openLibraryActions() {
+        if (actionsPopup?.isShowing == true) {
+            actionsPopup?.dismiss()
+            return
+        }
+        val content = menuPanel()
+        val width = dp(222)
+        val popup = PopupWindow(content, width, WindowManager.LayoutParams.WRAP_CONTENT, true).apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            elevation = dp(6).toFloat()
+        }
+        content.addView(menuRow("", "Buscar na biblioteca", searchIcon = true) {
+            popup.dismiss()
+            toggleLibrarySearch()
+        })
+        content.addView(menuRow("+", "Adicionar jogo") {
+            popup.dismiss()
+            openPicker()
+        })
+        content.addView(menuRow("\u22EF", "Mais op\u00E7\u00F5es") {
+            popup.dismiss()
+            openLibraryOptions()
+        })
+        content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        actionsPopup = popup
+        popup.setOnDismissListener {
+            actionsPopup = null
+            actionsButton.isSelected = false
+        }
+        actionsButton.isSelected = true
+        popup.showAsDropDown(actionsButton, 0, -actionsButton.height - content.measuredHeight - dp(8), Gravity.END)
+    }
+
+    private fun openLibraryOptions() {
+        val dialog = Dialog(this)
+        val body = menuPanel()
+        body.addView(label("Mais op\u00E7\u00F5es", 18, text, true).apply {
+            isAccessibilityHeading = true
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        })
+        fun option(symbol: String, title: String, run: () -> Unit) {
+            body.addView(menuRow(symbol, title) {
+                dialog.dismiss()
+                run()
+            })
+        }
+        option("\u25A6", "Visualiza\u00E7\u00E3o", ::chooseLayout)
+        option("\u2195", "Ordenar por", ::chooseSort)
+        option("\u2606", if (showHero) "Ocultar destaque" else "Mostrar destaque") {
+            showHero = !showHero
+            prefs.edit().putBoolean("featuredEnabled", showHero).apply()
+            refresh()
+        }
+        option("\u21BB", "Verificar atualiza\u00E7\u00E3o") { updater.check() }
+        val scroll = android.widget.ScrollView(this).apply { addView(body) }
+        dialog.setContentView(scroll)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        dialog.show()
+        dialog.window?.setLayout(dp((resources.configuration.screenWidthDp - 24).coerceIn(180, 360)), -2)
+        dialog.window?.attributes = dialog.window?.attributes?.apply { y = dp(12) } ?: return
     }
 
     private fun appIcon(radius: Int) = ImageView(this).apply {
@@ -446,7 +583,7 @@ class MainActivity : Activity() {
         val data = model()
         val library = data.list(LibraryModel.Filter.ALL)
         subtitle.text = when {
-            !scanned -> "Sua biblioteca local"
+            !scanned -> "Procurando jogos\u2026"
             library.size == 1 -> "1 jogo na biblioteca"
             else -> "${library.size} jogos na biblioteca"
         }
@@ -464,7 +601,7 @@ class MainActivity : Activity() {
         if (grid.numColumns != columns) grid.numColumns = columns
         grid.descendantFocusability = if (layout == Layout.CONSOLE) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
         tabs.forEachIndexed { i, view ->
-            val item = LibraryModel.Filter.entries[i]
+            val item = libraryFilters[i]
             view.isSelected = item == filter
             view.setTextColor(if (view.isSelected) accent else muted)
             button(view, if (view.isSelected) selectedSurface else surface, 12,
@@ -478,12 +615,22 @@ class MainActivity : Activity() {
         if (returningTo != null && visible.any { it.id == returningTo }) returningTo = null
         if (visible.isNotEmpty() && (controllerPosition > 0 || layout == Layout.CONSOLE)) grid.setSelection(controllerPosition)
         grid.visibility = if (visible.isEmpty()) View.GONE else View.VISIBLE
-        empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+        empty.visibility = if (scanned && visible.isEmpty()) View.VISIBLE else View.GONE
+        if (scanned && greetOnReady) {
+            greetOnReady = false
+            val observer = brand.viewTreeObserver
+            observer.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    brand.viewTreeObserver.removeOnPreDrawListener(this)
+                    // Queue only the mascot, not the library or the user's first tap.
+                    brand.postOnAnimation { if (!isDestroyed) brand.playGreeting() }
+                    return true
+                }
+            })
+        }
         empty.text = when {
-            !scanned -> "Procurando jogos…"
             search.length() > 0 -> "Nenhum jogo corresponde à busca."
             filter == LibraryModel.Filter.FAVORITES -> "Toque na estrela de um jogo para favoritar."
-            filter == LibraryModel.Filter.RECENT -> "Os jogos abertos pela Jogoteca aparecem aqui."
             selectedShelf != null -> "Coleção vazia. Toque em Coleção, depois em Editar jogos."
             else -> "Nenhum jogo encontrado. Toque em + para adicionar um jogo instalado."
         }
@@ -880,8 +1027,8 @@ class MainActivity : Activity() {
                 }
                 KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
                     val step = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
-                    val values = LibraryModel.Filter.entries
-                    filter = values[(filter.ordinal + step + values.size) % values.size]
+                    val values = libraryFilters
+                    filter = values[(values.indexOf(filter) + step + values.size) % values.size]
                     refresh()
                     grid.requestFocus()
                     true

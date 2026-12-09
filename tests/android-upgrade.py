@@ -43,10 +43,8 @@ def tap(name, prop="text"):
     time.sleep(.25)
 
 
-before_upgrade = True
 def game_action(name):
-    desc = "remover da biblioteca" if before_upgrade else "opções"
-    return f"Abrir {name}. Toque prolongado para {desc}."
+    return f"Abrir {name}. Toque prolongado para op\u00e7\u00f5es."
 
 
 def verify_game(name):
@@ -68,7 +66,7 @@ def version(code):
     assert re.search(r"versionCode=" + str(code) + r"(?:\s|$)", adb("shell", "dumpsys", "package", APP))
 
 assert "Success" in adb("install", before)
-version(4)
+version(5)
 start_stable()
 tap("Favoritar: Orbital Drift", "content-desc")
 tap("Adicionar jogo", "content-desc")
@@ -85,15 +83,18 @@ verify_game("Orbital Drift")
 bad = subprocess.run(["adb", "-s", serial, "install", "-r", foreign], text=True,
                      capture_output=True, timeout=45)
 assert bad.returncode != 0 and "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in (bad.stdout + bad.stderr), bad
-version(4)
-assert "Success" in adb("install", "-r", after)
 version(5)
-before_upgrade = False
+assert "Success" in adb("install", "-r", after)
+version(6)
 start_stable()
 verify_game("Retrô de teste")
 tap("Favoritos")
 verify_game("Orbital Drift")
-tap("Recentes")
-verify_game("Orbital Drift")
 screenshot("Jogoteca-favoritos-apos-atualizar.png")
-print("Edição estável: Android recusou assinatura diferente; atualização 0.2.2 -> 0.2.3 manteve favoritos, jogos manuais e recentes.")
+assert not any(n.get("text") == "Recentes" for n in tree())
+tap("Todos")
+tap("Abrir a\u00e7\u00f5es da biblioteca", "content-desc")
+tap("Mais op\u00e7\u00f5es", "content-desc")
+tap("Mostrar destaque")
+find("Jogar em destaque: Orbital Drift", "content-desc")
+print("Edição estável: Android recusou assinatura diferente; atualização 0.2.3 -> 0.2.4 manteve favoritos, jogos manuais e recentes.")

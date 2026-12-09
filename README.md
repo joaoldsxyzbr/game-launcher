@@ -1,10 +1,10 @@
 # Jogoteca
 
-Launcher de jogos para Android, sem substituir a tela inicial. Versão 0.2.3 em Kotlin com Views nativas do Android, licenciado sob MIT. Sem Compose ou bibliotecas extras no APK além da biblioteca padrão do Kotlin.
+Launcher de jogos para Android, sem substituir a tela inicial. Versão 0.2.4 em Kotlin com Views nativas do Android, licenciado sob MIT. Sem Compose ou bibliotecas extras no APK além da biblioteca padrão do Kotlin.
 
 - Mostra jogos instalados que o Android identifica como jogos.
 - Inclui manualmente apps que não vieram marcados como jogos, inclusive emuladores.
-- Abre o app original. A aba Recentes conta só jogos abertos pela Jogoteca.
+- Abre o app original. O histórico local alimenta o destaque e a ordem por último aberto.
 - Favoritos, ocultos e recentes ficam no aparelho. Sem conta, anúncios, leitura do histórico de outros apps ou serviços de acessibilidade.
 - Remover da biblioteca (toque prolongado no jogo) não desinstala o app.
 

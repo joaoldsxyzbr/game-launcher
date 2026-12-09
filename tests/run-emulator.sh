@@ -38,6 +38,23 @@ python3 tests/android-ui.py "$serial" android-smoke || {
   exit 1
 }
 
+adb -s "$serial" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+runner='br.com.limalabs.jogoteca.nexttest.test/br.com.limalabs.jogoteca.LoadingCatInstrumentation'
+for scale in 0 1; do
+  adb -s "$serial" shell settings put global animator_duration_scale "$scale"
+  adb -s "$serial" shell am force-stop br.com.limalabs.jogoteca.nexttest
+  result="$(adb -s "$serial" shell am instrument -w -r -e startup single "$runner")"
+  printf '%s\n' "$result"
+  grep -F 'PASS header:' <<<"$result"
+  grep -F 'INSTRUMENTATION_CODE: -1' <<<"$result"
+  if [[ "$scale" == 1 ]]; then
+    grep -F 'INSTRUMENTATION_RESULT: capture=' <<<"$result"
+  else
+    ! grep -F 'INSTRUMENTATION_RESULT: capture=' <<<"$result"
+  fi
+done
+adb -s "$serial" shell settings put global animator_duration_scale 0
+
 bash tests/android-fixtures.sh "$RUNNER_TEMP/jogoteca-scroll-fixtures" scroll
 for apk in "$RUNNER_TEMP/jogoteca-scroll-fixtures/"*.apk; do adb -s "$serial" install "$apk"; done
 adb -s "$serial" shell am force-stop br.com.limalabs.jogoteca.nexttest
@@ -45,7 +62,7 @@ python3 tests/android-scroll.py "$serial" android-smoke
 
 if [[ -n "${JOGOTECA_STABLE_FIXTURES:-}" ]]; then
   python3 tests/android-upgrade.py "$serial" android-smoke \
-    "$JOGOTECA_STABLE_FIXTURES/0.2.2.apk" "$JOGOTECA_STABLE_FIXTURES/0.2.3.apk" \
+    "$JOGOTECA_STABLE_FIXTURES/0.2.3.apk" "$JOGOTECA_STABLE_FIXTURES/0.2.4.apk" \
     "$JOGOTECA_STABLE_FIXTURES/foreign.apk"
 fi
 
