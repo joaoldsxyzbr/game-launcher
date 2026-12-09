@@ -24,12 +24,12 @@ sign() {
   "$sdk/apksigner" verify --print-certs "$out/$3.apk"
 }
 curl --fail --location --retry 4 --silent --show-error \
-  https://github.com/joaoldsxyzbr/game-launcher/releases/download/v0.2.3/Jogoteca.apk -o "$out/0.2.3-public.apk"
-printf '%s  %s\n' 'e0e3976843305d86d3aeae5d4907d3e08562a6494d7141670a173c6761607d35' "$out/0.2.3-public.apk" | sha256sum -c -
-"$sdk/apksigner" verify --print-certs "$out/0.2.3-public.apk" | \
+  https://github.com/joaoldsxyzbr/game-launcher/releases/download/v0.2.4/Jogoteca.apk -o "$out/0.2.4-public.apk"
+printf '%s  %s\n' '65fc383ea4fd98adcac0e1c1d659968963c24de1c931c5e9061d74dc20148342' "$out/0.2.4-public.apk" | sha256sum -c -
+"$sdk/apksigner" verify --print-certs "$out/0.2.4-public.apk" | \
   grep -F 'Signer #1 certificate SHA-256 digest: e3ad92c7d91d916a3fde081f0929805c3f6a6098d00ac362eb18330525a9d6e3'
 # The released binary is re-signed only for this disposable regression test.
-sign "$out/0.2.3-public.apk" same 0.2.3
-sign stable-candidate/Jogoteca-unsigned.apk same 0.2.4
+sign "$out/0.2.4-public.apk" same 0.2.4
+sign stable-candidate/Jogoteca-unsigned.apk same 0.2.5
 sign stable-candidate/Jogoteca-unsigned.apk foreign foreign
 echo "JOGOTECA_STABLE_FIXTURES=$out" >> "$GITHUB_ENV"

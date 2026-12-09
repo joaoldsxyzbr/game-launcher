@@ -1070,7 +1070,10 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(if (kind == Layout.LIST) 52 else 8), dp(8))
             minimumHeight = dp(if (kind == Layout.LIST) 66 else 90)
         }
-        private val icon = appIcon(11)
+        private val coverInset = dp(if (landscape) 17 else 22)
+        private val icon = appIcon(11).apply {
+            if (kind == Layout.CONSOLE) background = shape(selectedSurface, 11, border)
+        }
         private val title = label("", 13, text, true).apply {
             gravity = if (kind == Layout.LIST) Gravity.CENTER_VERTICAL else Gravity.CENTER
             maxLines = 2
@@ -1106,11 +1109,21 @@ class MainActivity : Activity() {
 
         fun bind(row: LibraryModel.Entry) {
             entry = row
-            if (kind == Layout.CONSOLE) covers.reset(icon)
-            loadGameIcon(row.id, icon)
-            if (kind == Layout.CONSOLE) {
-                icon.scaleType = ImageView.ScaleType.FIT_CENTER
-                covers.show(row.id, icon)
+            if (kind != Layout.CONSOLE || !covers.show(row.id, icon)) {
+                if (kind == Layout.CONSOLE) {
+                    if (icon.scaleType != ImageView.ScaleType.FIT_CENTER) {
+                        icon.tag = null
+                        icon.setImageDrawable(null)
+                        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+                    }
+                    if (icon.paddingTop != coverInset) {
+                        icon.setPadding(coverInset, coverInset, coverInset, coverInset)
+                    }
+                }
+                loadGameIcon(row.id, icon)
+            } else {
+                // A completion for the recycled tile's old icon must not overwrite this cover.
+                icon.tag = null
             }
             title.text = row.label
             val description = "Abrir " + row.label + ". Toque prolongado para opções."

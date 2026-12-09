@@ -1,6 +1,6 @@
 # Jogoteca
 
-Launcher de jogos para Android, sem substituir a tela inicial. Versão 0.2.4 em Kotlin com Views nativas do Android, licenciado sob MIT. Sem Compose ou bibliotecas extras no APK além da biblioteca padrão do Kotlin.
+Launcher de jogos para Android, sem substituir a tela inicial. Versão 0.2.5 em Kotlin com Views nativas do Android, licenciado sob MIT. Sem Compose ou bibliotecas extras no APK além da biblioteca padrão do Kotlin.
 
 - Mostra jogos instalados que o Android identifica como jogos.
 - Inclui manualmente apps que não vieram marcados como jogos, inclusive emuladores.
