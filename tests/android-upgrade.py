@@ -78,7 +78,9 @@ tap("Adicionar 1 jogo")
 tap(game_action("Orbital Drift"), "content-desc")
 find("Jogo fictício aberto")
 adb("shell", "input", "keyevent", "4")
-tap("Recentes")
+# The old stable release no longer has a Recents tab. Its stored play history
+# is checked after updating, via the featured game, rather than an obsolete tab.
+assert not any(n.get("text") == "Recentes" for n in tree())
 verify_game("Orbital Drift")
 
 bad = subprocess.run(["adb", "-s", serial, "install", "-r", foreign], text=True,
