@@ -75,3 +75,17 @@ python3 tests/android-organization.py "$serial" android-smoke || {
   adb -s "$serial" exec-out screencap -p > android-smoke/falha-organizacao.png || true
   exit 1
 }
+
+# Compare both builds on the same emulator with the same 28 installed games and cover.
+baseline=8fce6716ae5c8c8eab3145f977d8c5760d839e49
+base_dir="$RUNNER_TEMP/jogoteca-benchmark-baseline"
+git fetch --no-tags --depth=1 origin "$baseline"
+mkdir -p "$base_dir"
+git archive "$baseline" | tar -x -C "$base_dir"
+env -u ANDROID_USER_HOME -u ANDROID_SDK_HOME gradle --no-daemon -p "$base_dir" :app:assembleDebug
+adb -s "$serial" shell wm user-rotation lock 0
+python3 tests/android-benchmark.py "$serial" "$base_dir/app/build/outputs/apk/debug/app-debug.apk" \
+  app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/jogoteca-perf"
+python3 tests/benchmark-summary.py \
+  --baseline "$RUNNER_TEMP/jogoteca-perf"/baseline-*.txt \
+  --candidate "$RUNNER_TEMP/jogoteca-perf"/candidate-*.txt

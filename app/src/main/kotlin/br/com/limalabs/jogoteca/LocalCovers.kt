@@ -32,27 +32,34 @@ internal class LocalCovers(private val activity: Activity) : AutoCloseable {
     }
 
     private fun paint(id: String, target: ImageView, bitmap: Bitmap) {
+        if (showing[target] == id) return
         showing[target] = id
+        target.setPadding(0, 0, 0, 0)
         target.scaleType = ImageView.ScaleType.CENTER_CROP
         target.setImageBitmap(bitmap)
     }
 
-    fun reset(view: ImageView) { bindings.remove(view); showing.remove(view) }
-
     fun isShowing(view: ImageView, id: String) = showing[view] == id
 
-    fun show(id: String, view: ImageView) {
+    /** Returns true if a cover is already on screen; otherwise start or join its background load. */
+    fun show(id: String, view: ImageView): Boolean {
         bindings[view] = id
-        cache.get(id)?.let { paint(id, view, it); return }
-        if (id in missing) return
+        cache.get(id)?.let { paint(id, view, it); return true }
+        // A displayed bitmap can outlive its LRU entry. An import/removal explicitly
+        // invalidates that bitmap on the UI thread before the next grid binding.
+        if (isShowing(view, id)) return true
+        showing.remove(view)
+        if (id in missing) return false
         val waiters = requests[id]
         if (waiters != null) {
             if (waiters.none { it.get() === view }) waiters.add(WeakReference(view))
-            return
+            return false
         }
         requests[id] = mutableListOf(WeakReference(view))
         io.execute {
-            val image = runCatching { BitmapFactory.decodeFile(file(id).absolutePath) }.getOrNull()
+            val image = runCatching { BitmapFactory.decodeFile(file(id).absolutePath)?.also { image ->
+                image.prepareToDraw()
+            } }.getOrNull()
             activity.runOnUiThread {
                 val targets = requests.remove(id)
                 if (activity.isDestroyed) return@runOnUiThread
@@ -67,6 +74,13 @@ internal class LocalCovers(private val activity: Activity) : AutoCloseable {
                 }
             }
         }
+        return false
+    }
+
+    private fun invalidate(id: String) {
+        cache.remove(id)
+        missing.remove(id)
+        showing.values.removeAll { it == id }
     }
 
     fun importImage(id: String, uri: Uri, done: (Boolean) -> Unit) {
@@ -107,8 +121,7 @@ internal class LocalCovers(private val activity: Activity) : AutoCloseable {
             }.isSuccess
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
-                cache.remove(id)
-                missing.remove(id)
+                invalidate(id)
                 done(ok)
             }
         }
@@ -120,8 +133,7 @@ internal class LocalCovers(private val activity: Activity) : AutoCloseable {
             if (cover.isFile) cover.delete()
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
-                cache.remove(id)
-                missing.remove(id)
+                invalidate(id)
                 done()
             }
         }
