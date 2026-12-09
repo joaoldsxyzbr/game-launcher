@@ -76,7 +76,7 @@ python3 tests/android-organization.py "$serial" android-smoke || {
   exit 1
 }
 
-# Compare both builds on the same emulator with the same 28 installed games and cover.
+# Compare both builds on the same emulator with the same 26 detected games and cover.
 baseline=8fce6716ae5c8c8eab3145f977d8c5760d839e49
 base_dir="$RUNNER_TEMP/jogoteca-benchmark-baseline"
 git fetch --no-tags --depth=1 origin "$baseline"

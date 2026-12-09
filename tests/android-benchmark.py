@@ -36,15 +36,18 @@ def start():
 
 def bounds():
     tree_path = "/sdcard/jogoteca-benchmark.xml"
+    texts = []
     for _ in range(5):
         adb("shell", "uiautomator", "dump", tree_path)
         nodes = list(ET.fromstring(adb("shell", "cat", tree_path)).iter("node"))
         grid = next((n for n in nodes if n.get("class") == "android.widget.GridView"), None)
-        count = any(n.get("text") == "28 jogos na biblioteca" for n in nodes)
+        texts = [n.get("text") for n in nodes if n.get("text")]
+        # The organization smoke test clears the two manual entries before importing its cover.
+        count = "26 jogos na biblioteca" in texts
         if grid is not None and count:
             return list(map(int, re.findall(r"\d+", grid.attrib["bounds"])))
         time.sleep(.5)
-    raise AssertionError("Missing expected 28-item library or grid")
+    raise AssertionError(f"Missing expected 26-item library or grid; visible text: {texts[:20]}")
 
 
 startup = defaultdict(list)
